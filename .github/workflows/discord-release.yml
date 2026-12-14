@@ -1,0 +1,75 @@
+name: Discord release notifications
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Notify Discord or verify webhook
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from urllib.error import HTTPError, URLError
+          from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+          webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+          if not webhook:
+              raise SystemExit("Set the DISCORD_WEBHOOK_URL repository secret first.")
+          if not re.fullmatch(r"https://(?:discord\.com|discordapp\.com)/api/(?:v\d+/)?webhooks/\d+/[A-Za-z0-9_-]+", webhook):
+              raise SystemExit("DISCORD_WEBHOOK_URL is not a Discord webhook URL.")
+
+          check_only = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
+          data = None
+          if not check_only:
+              release = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["release"]
+              name = release["name"] or release["tag_name"]
+              links = [f"[Release notes / Список изменений]({release['html_url']})"]
+              for asset in release.get("assets", []):
+                  if asset["name"].endswith(".jar"):
+                      links.append(f"[Download JAR / Скачать JAR]({asset['browser_download_url']})")
+                      break
+              kind = "Pre-release / Предрелиз" if release["prerelease"] else "Release / Релиз"
+              payload = {
+                  "allowed_mentions": {"parse": []},
+                  "embeds": [{
+                      "title": name[:256],
+                      "url": release["html_url"],
+                      "description": "\n".join(links),
+                      "footer": {"text": f"{kind} · {release['tag_name']}"[:2048]},
+                  }],
+              }
+              data = json.dumps(payload).encode("utf-8")
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          request = Request(webhook, data=data, headers={
+              "Content-Type": "application/json",
+              "User-Agent": "Raid-Stormfall-Release-Notifications/1.0",
+          })
+          try:
+              with build_opener(NoRedirect()).open(request, timeout=20) as response:
+                  expected = 200 if check_only else 204
+                  if response.status != expected:
+                      raise SystemExit(f"Unexpected Discord status: HTTP {response.status}.")
+          except HTTPError as error:
+              raise SystemExit(f"Discord rejected the webhook request: HTTP {error.code}.") from None
+          except (URLError, TimeoutError, ValueError):
+              raise SystemExit("Could not reach the Discord webhook.") from None
+
+          print("Discord webhook verified without posting." if check_only else "Release announcement sent.")
+          PY
