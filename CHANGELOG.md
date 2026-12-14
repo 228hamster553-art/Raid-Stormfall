@@ -1,3 +1,15 @@
+# Raid:Stormfall 0.17.17
+
+## English
+
+- Zone wands now use your position when you click into open air. Use `/raidzone pos1 [x y z]` and `/raidzone pos2 [x y z]` to set corners anywhere in the current dimension without loading their chunks.
+- The zone editor can fill either corner from your current position, preview typed coordinates, and show the selection dimensions. New missile zones stay selected after saving. Missile zones support up to 10,000 blocks along each horizontal axis.
+
+## Русский
+
+- Если кликнуть палочкой в воздух, точка ставится в позиции игрока. Команды `/raidzone pos1 [x y z]` и `/raidzone pos2 [x y z]` задают точки в текущем измерении без загрузки чанков.
+- В редакторе можно поставить любую точку под собой, показать контур по введённым координатам и увидеть размер выделения. Новая ракетная зона остаётся выбранной после сохранения. Ракетные зоны поддерживают до 10 000 блоков по каждой горизонтальной оси.
+
 # Raid:Stormfall 0.17.16
 
 ## English

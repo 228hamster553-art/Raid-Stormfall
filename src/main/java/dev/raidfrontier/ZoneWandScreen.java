@@ -41,7 +41,8 @@ final class ZoneWandScreen extends Screen {
     private void update(CompoundTag incoming){
         String result=incoming.getString("Status");
         boolean keep=waiting&&(result.equals("coords")||result.equals("invalid")||result.equals("name")
-                ||result.equals("id")||result.equals("duplicate"));
+                ||result.equals("id")||result.equals("duplicate")||result.equals("map_size")
+                ||result.equals("missile_size")||result.equals("previewed"));
         view=incoming;
         draft=incoming.getCompound("Draft");
         if(!keep){typed.clear();enabled=draft.getBoolean("Enabled");}
@@ -94,6 +95,12 @@ final class ZoneWandScreen extends Screen {
         if(kind==ZoneWands.Kind.TOXIN)field("Rate",right,y+114,rightW,5,rateText(draft.getInt("Rate")),true);
         if(kind==ZoneWands.Kind.MISSILE)
             button(right,y+116,rightW,tr(enabled?"on":"off"),enabled,()->{enabled=!enabled;rebuild();});
+        if(h>=184){
+            int tool=(rightW-8)/3;
+            button(right,y+140,tool,tr("here_a"),false,()->setHere("A"));
+            button(right+tool+4,y+140,tool,tr("here_b"),false,()->setHere("B"));
+            button(right+2*(tool+4),y+140,rightW-2*(tool+4),tr("preview"),false,this::preview);
+        }
         boolean remove=existing&&kind!=ZoneWands.Kind.MAP;
         int gap=4,units=remove?3:2, bw=(rightW-(units-1)*gap)/units;
         int bottom=y+h-25;
@@ -154,13 +161,33 @@ final class ZoneWandScreen extends Screen {
         addRenderableWidget(input);
     }
 
+    private void setHere(String corner){
+        if(!view.contains("Here",Tag.TAG_LONG))return;
+        var pos=BlockPos.of(view.getLong("Here"));
+        typed.put(corner+"X",Integer.toString(pos.getX()));
+        typed.put(corner+"Y",Integer.toString(pos.getY()));
+        typed.put(corner+"Z",Integer.toString(pos.getZ()));
+        rebuild();
+    }
+
+    private void preview(){
+        var values=new CompoundTag();
+        try{readCorners(values);}
+        catch(NumberFormatException invalid){status="coords";return;}
+        send("preview",values);
+    }
+
+    private void readCorners(CompoundTag values){
+        for(String point:new String[]{"A","B"})for(String axis:AXES)
+            values.putInt(point+axis,Integer.parseInt(value(point+axis).strip()));
+    }
+
     private void save(){
         var values=new CompoundTag();
         values.putString("Name",value("Name"));
         values.putBoolean("Enabled",enabled);
         try{
-            for(String point:new String[]{"A","B"})for(String axis:AXES)
-                values.putInt(point+axis,Integer.parseInt(value(point+axis).strip()));
+            readCorners(values);
             if(kind==ZoneWands.Kind.BARRIER){
                 values.putInt("Margin",Integer.parseInt(value("Margin").strip()));
                 values.putInt("Delay",Integer.parseInt(value("Delay").strip()));
@@ -210,6 +237,17 @@ final class ZoneWandScreen extends Screen {
                 g.drawString(font,tr("field.Delay"),right+(rightW-5)/2+5,y+104,MUTED,false);
             }
             if(kind==ZoneWands.Kind.TOXIN)g.drawString(font,tr("field.Rate"),right,y+104,MUTED,false);
+            if(h>=212){
+                try{
+                    var coords=new CompoundTag();
+                    readCorners(coords);
+                    long sx=Math.abs((long)coords.getInt("AX")-coords.getInt("BX"))+1;
+                    long sy=Math.abs((long)coords.getInt("AY")-coords.getInt("BY"))+1;
+                    long sz=Math.abs((long)coords.getInt("AZ")-coords.getInt("BZ"))+1;
+                    var size=UiText.component("zonewand.size",sx,sy,sz);
+                    g.drawString(font,font.plainSubstrByWidth(size.getString(),rightW),right,y+161,MUTED,false);
+                }catch(NumberFormatException incomplete){}
+            }
             int messageY=y+h-39;
             if(messageY>=y+133){
                 String message=waiting?tr("waiting"):status.isEmpty()?tr("hotkeys"):tr("status."+status);

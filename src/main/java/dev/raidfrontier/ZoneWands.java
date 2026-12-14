@@ -1,6 +1,9 @@
 package dev.raidfrontier;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -47,6 +50,7 @@ final class ZoneWands {
     }
     private static final String STATE="RaidZoneWandSelection";
     private static final double PREVIEW_RANGE=160;
+    private static final int WORLD_LIMIT=29_999_872;
     private static final Map<Kind,DeferredItem<Wand>> ITEMS=new EnumMap<>(Kind.class);
     private record PreviewState(ServerPlayer player,net.minecraft.server.level.ServerLevel level,CompoundTag tag) {}
     private static final Map<MinecraftServer,Map<UUID,PreviewState>> SENT=new WeakHashMap<>();
@@ -90,8 +94,10 @@ final class ZoneWands {
         }
         @Override public InteractionResultHolder<ItemStack> use(Level level,Player player,InteractionHand hand){
             var item=player.getItemInHand(hand);
-            if(!player.isShiftKeyDown())return InteractionResultHolder.pass(item);
-            if(player instanceof ServerPlayer server&&allowed(server)&&held(server)==kind)open(server,kind,"");
+            if(player instanceof ServerPlayer server&&allowed(server)&&held(server)==kind){
+                if(server.isShiftKeyDown())open(server,kind,"");
+                else if(kind!=Kind.DEBUG)setCorner(server,kind,"B",server.blockPosition());
+            }
             return InteractionResultHolder.sidedSuccess(item,level.isClientSide);
         }
     }
@@ -102,8 +108,8 @@ final class ZoneWands {
         if(event.getItemStack().getItem() instanceof Wand||event.getEntity().getMainHandItem().isEmpty())event.setCanceled(true);
         else return;
         if(event.getAction()==PlayerInteractEvent.LeftClickBlock.Action.START
-                &&event.getEntity() instanceof ServerPlayer server&&allowed(server)&&kind!=Kind.DEBUG&&!server.isShiftKeyDown())
-            setCorner(server,kind,"A",event.getPos());
+                &&event.getEntity() instanceof ServerPlayer server&&allowed(server)&&kind!=Kind.DEBUG)
+            setCorner(server,kind,"A",server.isShiftKeyDown()?server.blockPosition():event.getPos());
     }
 
     static void commands(RegisterCommandsEvent event){
@@ -114,6 +120,8 @@ final class ZoneWands {
                     if(kind==null){ctx.getSource().sendFailure(UiText.component("zonewand.need_wand"));return 0;}
                     open(player,kind,"");return 1;
                 })
+                .then(positionCommand("pos1","A"))
+                .then(positionCommand("pos2","B"))
                 .then(Commands.literal("kit").executes(ctx->{
                     var player=ctx.getSource().getPlayerOrException();
                     for(var kind:Kind.values())give(player,kind);
@@ -127,6 +135,29 @@ final class ZoneWands {
                             ctx.getSource().sendFailure(UiText.component("zonewand.need_type"));
                             return 0;
                         }))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> positionCommand(String command,String corner){
+        return Commands.literal(command)
+                .executes(ctx->commandCorner(ctx.getSource(),corner,BlockPos.containing(ctx.getSource().getPosition())))
+                .then(Commands.argument("pos",BlockPosArgument.blockPos()).executes(ctx->
+                        commandCorner(ctx.getSource(),corner,BlockPosArgument.getBlockPos(ctx,"pos"))));
+    }
+
+    private static int commandCorner(CommandSourceStack source,String corner,BlockPos pos)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var player=source.getPlayerOrException();
+        var kind=held(player);
+        if(!allowed(player)||kind==null||kind==Kind.DEBUG){
+            source.sendFailure(UiText.component("zonewand.need_wand"));
+            return 0;
+        }
+        if(!validPosition(player,pos)){
+            source.sendFailure(UiText.component("zonewand.status.coords"));
+            return 0;
+        }
+        setCorner(player,kind,corner,pos);
+        return 1;
     }
 
     private static void give(ServerPlayer player,Kind kind){
@@ -215,6 +246,8 @@ final class ZoneWands {
         }
         BlockPos a=coordinate(player,input,"A"), b=coordinate(player,input,"B");
         if(a==null||b==null)return "coords";
+        if(kind==Kind.MISSILE&&!RaidOperations.missileZoneFits(a.getX(),a.getZ(),b.getX(),b.getZ()))return "missile_size";
+        if(kind==Kind.MAP&&(Math.abs((long)a.getX()-b.getX())<7||Math.abs((long)a.getZ()-b.getZ())<7))return "map_size";
         String name=existing&&kind!=Kind.MISSILE?original.getString("Name"):input.getString("Name").strip();
         int max=kind==Kind.MAP?48:kind==Kind.BARRIER?32:40;
         if(name.isBlank()||name.length()>max||name.chars().anyMatch(Character::isISOControl))return "name";
@@ -223,22 +256,26 @@ final class ZoneWands {
             key=kind==Kind.MAP?PdaMap.key(name):name;
             if(find(rows(player,kind),key)!=null)return "duplicate";
         }
+        String savedKey=key;
+        if(kind==Kind.MISSILE){
+            var row=original.copy();
+            row.putString("Name",name);
+            row.putBoolean("Enabled",input.getBoolean("Enabled"));
+            putCoordinates(row,"A",a);putCoordinates(row,"B",b);
+            var id=RaidOperations.get(player.server).saveWandZone(player,row);
+            if(id==null)return "invalid";
+            savedKey=id.toString();
+        }
         boolean saved=switch(kind){
             case BARRIER->integer(input,"Margin",0,48)&&integer(input,"Delay",1,120)
                     &&Barriers.wandSave(player,key,a,b,input.getInt("Margin"),input.getInt("Delay"));
             case TOXIN->integer(input,"Rate",1,10000)&&ToxinZones.wandSave(player,key,a,b,input.getInt("Rate"),existing);
             case MAP->PdaMap.wandSave(player,key,name,a,b,existing);
-            case MISSILE->{
-                var row=original.copy();
-                row.putString("Name",name);
-                row.putBoolean("Enabled",input.getBoolean("Enabled"));
-                putCoordinates(row,"A",a);putCoordinates(row,"B",b);
-                yield RaidOperations.get(player.server).wandChange(player,row,false).equals("saved");
-            }
+            case MISSILE->true;
             default->false;
         };
         if(saved){
-            CompoundTag next=find(rows(player,kind),key);
+            CompoundTag next=find(rows(player,kind),savedKey);
             if(next!=null)load(player,kind,next);
             else reset(player,kind);
         }
@@ -249,9 +286,14 @@ final class ZoneWands {
         return tag.contains(key,Tag.TAG_INT)&&tag.getInt(key)>=min&&tag.getInt(key)<=max;
     }
     private static BlockPos coordinate(ServerPlayer player,CompoundTag input,String p){
-        if(!integer(input,p+"X",-29_999_872,29_999_872)||!integer(input,p+"Z",-29_999_872,29_999_872)
-                ||!integer(input,p+"Y",player.level().getMinBuildHeight(),player.level().getMaxBuildHeight()-1))return null;
-        return new BlockPos(input.getInt(p+"X"),input.getInt(p+"Y"),input.getInt(p+"Z"));
+        if(!input.contains(p+"X",Tag.TAG_INT)||!input.contains(p+"Y",Tag.TAG_INT)||!input.contains(p+"Z",Tag.TAG_INT))return null;
+        var pos=new BlockPos(input.getInt(p+"X"),input.getInt(p+"Y"),input.getInt(p+"Z"));
+        return validPosition(player,pos)?pos:null;
+    }
+
+    private static boolean validPosition(ServerPlayer player,BlockPos pos){
+        return Math.abs((long)pos.getX())<=WORLD_LIMIT&&Math.abs((long)pos.getZ())<=WORLD_LIMIT
+                &&!player.level().isOutsideBuildHeight(pos);
     }
     private static void putCoordinates(CompoundTag tag,String prefix,BlockPos pos){
         tag.putInt(prefix+"X",pos.getX());tag.putInt(prefix+"Y",pos.getY());tag.putInt(prefix+"Z",pos.getZ());
@@ -337,9 +379,9 @@ final class ZoneWands {
             if(p.action.equals("editor")){open(player,kind,"");return;}
             if(kind==Kind.DEBUG)return;
             if(p.action.equals("corner_a")||p.action.equals("corner_b")){
-                if(!p.data.contains("Pos",Tag.TAG_LONG))return;
-                var pos=BlockPos.of(p.data.getLong("Pos"));
-                if(player.canInteractWithBlock(pos,0.5)&&player.level().hasChunkAt(pos))
+                boolean clicked=p.data.contains("Pos",Tag.TAG_LONG);
+                var pos=clicked?BlockPos.of(p.data.getLong("Pos")):player.blockPosition();
+                if(validPosition(player,pos)&&(!clicked||player.canInteractWithBlock(pos,0.75)&&player.level().hasChunkAt(pos)))
                     setCorner(player,kind,p.action.equals("corner_a")?"A":"B",pos);
                 return;
             }
@@ -349,6 +391,17 @@ final class ZoneWands {
                 case "load"->{
                     var row=find(rows(player,kind),p.data.getString("Key"));
                     if(row==null)status="stale";else load(player,kind,row);
+                }
+                case "preview"->{
+                    var a=coordinate(player,p.data,"A");
+                    var b=coordinate(player,p.data,"B");
+                    if(a==null||b==null)status="coords";
+                    else{
+                        var state=selection(player,kind);
+                        state.putLong("A",a.asLong());
+                        state.putLong("B",b.asLong());
+                        status="previewed";
+                    }
                 }
                 case "save","delete"->status=write(player,kind,p.data,p.action.equals("delete"));
                 default->{return;}

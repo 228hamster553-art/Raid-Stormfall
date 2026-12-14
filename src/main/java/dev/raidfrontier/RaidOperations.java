@@ -188,6 +188,17 @@ final class RaidOperations extends SavedData {
         return change(ZONES,revision,draft,remove,player);
     }
 
+    UUID saveWandZone(ServerPlayer player,CompoundTag input){
+        if(!wandChange(player,input,false).equals("saved"))return null;
+        if(input.hasUUID("Id"))return input.getUUID("Id");
+        var zones=rows.get(ZONES);
+        return zones.getCompound(zones.size()-1).getUUID("Id");
+    }
+
+    static boolean missileZoneFits(int ax,int az,int bx,int bz){
+        return Math.abs((long)ax-bx)<10_000&&Math.abs((long)az-bz)<10_000;
+    }
+
     private CompoundTag find(int kind, UUID id) {
         for (Tag entry : rows.get(kind)) {
             CompoundTag row = (CompoundTag) entry;
@@ -245,8 +256,7 @@ final class RaidOperations extends SavedData {
         }
         row.putBoolean("Enabled", input.getBoolean("Enabled"));
         if (kind == ZONES) {
-            if (Math.abs((long) row.getInt("AX") - row.getInt("BX")) >= 10000
-                    || Math.abs((long) row.getInt("AZ") - row.getInt("BZ")) >= 10000) return null;
+            if(!missileZoneFits(row.getInt("AX"),row.getInt("AZ"),row.getInt("BX"),row.getInt("BZ")))return null;
             row.putString("World", existing != null ? existing.getString("World")
                     : player.level().dimension().location().toString());
             return copyLaunch(input, row) ? row : null;

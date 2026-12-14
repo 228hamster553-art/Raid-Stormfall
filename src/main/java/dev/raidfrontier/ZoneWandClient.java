@@ -17,6 +17,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.api.distmarker.Dist;
@@ -70,14 +72,15 @@ final class ZoneWandClient {
         if(kind==null||!event.isAttack()&&!event.isUseItem())return;
         if(!player.getMainHandItem().isEmpty()&&!(player.getMainHandItem().getItem() instanceof ZoneWands.Wand))return;
         if(event.isUseItem()&&event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return;
-        boolean editor=event.isUseItem()&&player.isShiftKeyDown();
-        if(!editor&&!(client.hitResult instanceof net.minecraft.world.phys.BlockHitResult))return;
+        boolean sneaking=client.options.keyShift.isDown()||player.isShiftKeyDown();
+        boolean editor=event.isUseItem()&&sneaking;
         event.setCanceled(true);
         event.setSwingHand(false);
         if(!editor&&kind==ZoneWands.Kind.DEBUG)return;
         var data=new CompoundTag();
         data.putString("World",ZoneWands.world(player));
-        if(!editor)data.putLong("Pos",((net.minecraft.world.phys.BlockHitResult)client.hitResult).getBlockPos().asLong());
+        if(!editor&&!sneaking&&client.hitResult instanceof BlockHitResult hit&&hit.getType()==HitResult.Type.BLOCK)
+            data.putLong("Pos",hit.getBlockPos().asLong());
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(new ZoneWands.Edit(kind.ordinal(),
                 editor?"editor":event.isAttack()?"corner_a":"corner_b",data));
     }
@@ -97,9 +100,15 @@ final class ZoneWandClient {
         int x=9,y=g.guiHeight()-35;
         g.fill(x-4,y-4,x+mc.font.width(action)+4,y+12,0xBB131C20);
         g.drawString(mc.font,action,x,y,0xFF000000|kind.color,false);
-        if(draft!=null&&draft.contains("A",Tag.TAG_LONG)&&draft.contains("B",Tag.TAG_LONG)){
-            AABB box=selection(draft);
-            var info=UiText.component("zonewand.size",(long)box.getXsize(),(long)box.getYsize(),(long)box.getZsize());
+        if(draft!=null){
+            boolean hasA=draft.contains("A",Tag.TAG_LONG),hasB=draft.contains("B",Tag.TAG_LONG);
+            var info=UiText.component("zonewand.corner_ready",hasA?"A":"B");
+            if(hasA&&hasB){
+                AABB box=selection(draft);
+                var pos=mc.player.position();
+                String key=box.contains(pos)?"zonewand.size_inside":"zonewand.size";
+                info=UiText.component(key,(long)box.getXsize(),(long)box.getYsize(),(long)box.getZsize());
+            }
             g.fill(x-4,y-17,x+mc.font.width(info)+4,y-4,0xBB131C20);
             g.drawString(mc.font,info,x,y-14,0xFFE2ECEB,false);
         }
