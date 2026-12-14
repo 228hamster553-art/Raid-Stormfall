@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "raidfrontier:block/power_controller"
+    }
+  }
+}

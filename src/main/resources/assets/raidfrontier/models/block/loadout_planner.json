@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "side": "raidfrontier:block/loadout_planner_side",
+    "front": "raidfrontier:block/loadout_planner_front",
+    "top": "raidfrontier:block/loadout_planner_side"
+  }
+}

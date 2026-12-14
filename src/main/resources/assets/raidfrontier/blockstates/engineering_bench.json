@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "fast=false": {
+      "model": "raidfrontier:block/engineering_bench"
+    },
+    "fast=true": {
+      "model": "raidfrontier:block/engineering_bench_fast"
+    }
+  }
+}

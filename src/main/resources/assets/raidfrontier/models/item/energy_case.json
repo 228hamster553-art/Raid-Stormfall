@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "raidfrontier:item/energy_case"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "raidfrontier:opened": 1.0
+      },
+      "model": "raidfrontier:item/energy_case_open"
+    }
+  ]
+}

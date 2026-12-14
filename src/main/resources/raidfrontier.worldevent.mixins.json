@@ -1,0 +1,27 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.raidfrontier.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LightTextureMixin",
+    "EclipseSunMixin",
+    "GazeCensorScaleMixin",
+    "CelestialSunMixin",
+    "EclipseSkyColorMixin",
+    "StormSkyMixin",
+    "OverlayHudMixin",
+    "NeuropathyMouseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixins": [
+    "CraftingAccess",
+    "CraftingDistance",
+    "CraftingClick",
+    "BunkerFloodedCavernMixin",
+    "BunkerOreCleanupMixin",
+    "KnockoutPoseMixin"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "heating=false": {
+      "model": "raidfrontier:block/terminal"
+    },
+    "heating=true": {
+      "model": "raidfrontier:block/terminal"
+    }
+  }
+}

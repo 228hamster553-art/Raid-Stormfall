@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "raidfrontier:block/interface_configurator"
+    }
+  }
+}

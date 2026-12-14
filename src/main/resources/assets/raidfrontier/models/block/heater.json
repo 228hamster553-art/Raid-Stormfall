@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "raidfrontier:block/heater_case",
+    "up": "raidfrontier:block/heater_case",
+    "down": "raidfrontier:block/heater_case",
+    "north": "raidfrontier:block/heater_front",
+    "south": "raidfrontier:block/heater_front",
+    "east": "raidfrontier:block/heater_front",
+    "west": "raidfrontier:block/heater_front"
+  }
+}

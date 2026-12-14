@@ -1,0 +1,222 @@
+{
+  "type": "raidfrontier:bunkers",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "minecraft:multi_noise",
+      "biomes": [
+        {
+          "biome": "raidfrontier:bunker_frost",
+          "parameters": {
+            "temperature": [
+              -1,
+              -0.32
+            ],
+            "humidity": [
+              -1,
+              1
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0,
+              0.6
+            ],
+            "offset": 0
+          }
+        },
+        {
+          "biome": "raidfrontier:bunker_stone",
+          "parameters": {
+            "temperature": [
+              -0.32,
+              1
+            ],
+            "humidity": [
+              -1,
+              -0.28
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0,
+              0.6
+            ],
+            "offset": 0
+          }
+        },
+        {
+          "biome": "raidfrontier:bunker_caves",
+          "parameters": {
+            "temperature": [
+              -0.32,
+              0.25
+            ],
+            "humidity": [
+              -0.28,
+              0.13
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0,
+              0.6
+            ],
+            "offset": 0
+          }
+        },
+        {
+          "biome": "raidfrontier:bunker_crystal",
+          "parameters": {
+            "temperature": [
+              0.25,
+              1
+            ],
+            "humidity": [
+              -0.28,
+              0.13
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0,
+              0.6
+            ],
+            "offset": 0
+          }
+        },
+        {
+          "biome": "raidfrontier:bunker_moss",
+          "parameters": {
+            "temperature": [
+              -0.32,
+              1
+            ],
+            "humidity": [
+              0.13,
+              1
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0,
+              0.6
+            ],
+            "offset": 0
+          }
+        },
+        {
+          "biome": "raidfrontier:bunker_basalt",
+          "parameters": {
+            "temperature": [
+              -1,
+              1
+            ],
+            "humidity": [
+              -1,
+              0
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0.6,
+              1
+            ],
+            "offset": 0
+          }
+        },
+        {
+          "biome": "raidfrontier:bunker_dark",
+          "parameters": {
+            "temperature": [
+              -1,
+              1
+            ],
+            "humidity": [
+              0,
+              1
+            ],
+            "continentalness": [
+              -1,
+              1
+            ],
+            "erosion": [
+              -1,
+              1
+            ],
+            "weirdness": [
+              -1,
+              1
+            ],
+            "depth": [
+              0.6,
+              1
+            ],
+            "offset": 0
+          }
+        }
+      ]
+    },
+    "settings": "raidfrontier:bunkers"
+  }
+}

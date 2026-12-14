@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/cube", "textures": {"down": "minecraft:block/barrel_bottom", "up": "minecraft:block/barrel_top", "north": "raidfrontier:block/terminal", "east": "minecraft:block/exposed_copper", "south": "minecraft:block/exposed_copper", "west": "minecraft:block/exposed_copper", "particle": "minecraft:block/exposed_copper"}}
