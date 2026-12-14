@@ -1,11 +1,22 @@
 # Raid:Stormfall 0.17.16
 
-- Приступы стали чаще и тяжелее. Нейропатия вмешивается в обработку движения мыши.
+## English
+
+- Toxin symptoms are more frequent and more severe. Neuropathy now affects mouse input.
+- Sneak and right-click a downed player to loot their gear.
+- Ore scanning takes one hour of active scanning and includes 15 signal cleanups. Newly generated veins no longer contain ancient debris.
+- Laboratory minigames are harder. Each preparation costs 15 energy, takes five minutes to synthesize, and starts a one-hour cooldown when it finishes.
+- The bunker console can list and highlight faults, queue remote repairs using kits from your inventory, and save repair groups. Enter `help repair` for commands.
+- Crates now have 30 block variants. The profile editor supports navigation, duplication, access rules, and restocking settings. Crates can be opened outside raids in the Overworld by default.
+
+## Русский
+
+- Приступы стали чаще и тяжелее. Нейропатия теперь влияет на ввод мыши.
 - Игрока в нокауте можно обыскать через Shift + ПКМ.
-- Поиск жилы длится час активного сканирования с 15 очистками сигнала. В новых жилах нет древних обломков.
-- В лаборатории усложнены мини-игры. Синтез занимает 5 минут, расходует 15 энергии и запускает часовой откат.
-- Команды repair в консоли бункера показывают поломки, отмечают устройства и запускают последовательный ремонт. Можно сохранять группы.
-- У ящиков 30 вариантов блока, редактор с поиском по номеру профиля, копированием, настройками доступа и пополнения добычи. По умолчанию ящики открываются вне рейда.
+- Поиск жилы занимает час активного сканирования с 15 очистками сигнала. В новых жилах нет древних обломков.
+- Мини-игры лаборатории усложнены. Синтез стоит 15 энергии, занимает пять минут и по завершении запускает часовой откат.
+- Через консоль бункера можно посмотреть и подсветить поломки, поставить удалённый ремонт в очередь и сохранить группы устройств. Ремнаборы расходуются из инвентаря. Список команд доступен через `help repair`.
+- У ящиков 30 вариантов блока. В редакторе можно переходить к профилям, копировать их и менять условия доступа и пополнения добычи. По умолчанию ящики открываются вне рейда в Overworld.
 
 # Raid:Stormfall 0.17.15
 
