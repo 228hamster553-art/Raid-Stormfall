@@ -9,12 +9,22 @@ permissions: {}
 
 jobs:
   notify:
+    name: Discord (${{ matrix.destination.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        destination:
+          - name: Primary
+            secret: DISCORD_WEBHOOK_URL
+          - name: Secondary
+            secret: DISCORD_WEBHOOK_URL_SECONDARY
     steps:
       - name: Notify Discord or verify webhook
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets[matrix.destination.secret] }}
+          DISCORD_WEBHOOK_SECRET_NAME: ${{ matrix.destination.secret }}
         shell: bash
         run: |
           python3 - <<'PY'
@@ -27,7 +37,7 @@ jobs:
 
           webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
           if not webhook:
-              raise SystemExit("Set the DISCORD_WEBHOOK_URL repository secret first.")
+              raise SystemExit("Set the " + os.environ["DISCORD_WEBHOOK_SECRET_NAME"] + " repository secret first.")
           if not re.fullmatch(r"https://(?:discord\.com|discordapp\.com)/api/(?:v\d+/)?webhooks/\d+/[A-Za-z0-9_-]+", webhook):
               raise SystemExit("DISCORD_WEBHOOK_URL is not a Discord webhook URL.")
 
