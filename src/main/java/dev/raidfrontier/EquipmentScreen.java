@@ -25,6 +25,8 @@ public final class EquipmentScreen extends AbstractContainerScreen<EquipmentMenu
     private static Cursor nextCursor;
     private static boolean keepLootTab;
     private boolean editingLoot;
+    private boolean choosingProfile;
+    private int profilePage;
     private static final int TEXT = 0xFFE2E9DF;
     private record Label(String text, int x, int y) {}
     private final List<Label> labels = new ArrayList<>();
@@ -129,6 +131,10 @@ public final class EquipmentScreen extends AbstractContainerScreen<EquipmentMenu
 
     private void loot() {
         var settings=menu.view;
+        if(choosingProfile){
+            profilePicker(settings.getInt("LastProfile"));
+            return;
+        }
         button("‹",10,31,20,()->variant(-1));
         var profile=field(UiText.text("equipment.profile_id"),Integer.toString(menu.variant),36,23,56,5);
         profile.setFilter(input->input.matches("[0-9]{0,5}"));
@@ -137,11 +143,32 @@ public final class EquipmentScreen extends AbstractContainerScreen<EquipmentMenu
             if(!profile.getValue().isBlank())openVariant(Integer.parseInt(profile.getValue()));
         });
         String name=settings.getString("Name");
-        label(name.isBlank()?UiText.text("equipment.crate_number",menu.variant):name,194,35);
+        label(font.plainSubstrByWidth(name.isBlank()?UiText.text("equipment.crate_number",menu.variant):name,106),194,22);
+        button(UiText.text("equipment.profile_count",menu.variant,settings.getInt("LastProfile")),191,31,111,()->{
+            choosingProfile=true;
+            profilePage=(menu.variant-1)/30;
+            rebuildWidgets();
+        });
         button(UiText.text("equipment.crate_settings"),10,51,141,()->lootTab(false));
         button(UiText.text("equipment.crate_loot_tab"),157,51,145,()->lootTab(true));
         if(editingLoot)lootItems();
         else lootSettings();
+    }
+
+    private void profilePicker(int last){
+        int first=profilePage*30+1;
+        label(UiText.text("equipment.choose_profile"),10,31);
+        for(int id=first;id<=Math.min(last,first+29);id++){
+            int profile=id,index=id-first;
+            button((id==menu.variant?"* ":"")+id,10+(index%6)*49,49+(index/6)*22,46,()->{
+                choosingProfile=false;
+                if(profile==menu.variant)rebuildWidgets();
+                else openVariant(profile);
+            });
+        }
+        if(profilePage>0)button("<",10,168,35,()->{ profilePage--; rebuildWidgets(); });
+        if(first+29<last)button(">",56,168,35,()->{ profilePage++; rebuildWidgets(); });
+        button(UiText.text("back"),211,168,91,()->{ choosingProfile=false; rebuildWidgets(); });
     }
 
     private void lootTab(boolean items){

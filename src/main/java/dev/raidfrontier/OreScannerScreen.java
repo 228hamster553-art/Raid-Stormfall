@@ -91,7 +91,7 @@ final class OreScannerScreen extends Screen {
         FieldUi.terminalPanel(g,x,y,w,h);
         g.drawString(font,title,x+12,y+10,ACCENT,false);
         var status=view.getBoolean("Hold")&&view.getBoolean("Connected")?UiText.component("ore_scan.sweep",
-                view.getInt("Passed")+1,OreScanner.CLEANUPS,view.getInt("Sweep")+1,OreScanner.sweeps(view.getInt("Passed"))):UiText.component("ore_scan."+state());
+                view.getInt("Passed")+1,OreScanner.CLEANUPS,view.getInt("Sweep")+1,Math.max(view.getInt("Sweep")+1,OreScanner.sweeps(view.getInt("Passed")))):UiText.component("ore_scan."+state());
         g.drawString(font,status,x+12,y+25,view.getBoolean("Hold")||!view.getBoolean("Connected")?AMBER:INK,false);
         int elapsed=view.getInt("Elapsed");
         if(view.getBoolean("Active")||view.getBoolean("Done")){
@@ -142,7 +142,7 @@ final class OreScannerScreen extends Screen {
         int[] target=view.getIntArray("Signal");
         double clock=(System.currentTimeMillis()%6000)/6000d;
         if(view.getBoolean("Hold")&&target.length==3){
-            double drift=view.getInt("Passed")<5?0:clock;
+            double drift=0;
             trace(g,left+4,right-4,mid,target,AMBER,true,drift);
             trace(g,left+4,right-4,mid,tuning,ACCENT,false,drift);
         }else if(view.getBoolean("Active")&&view.getBoolean("Connected")){
@@ -187,7 +187,9 @@ final class OreScannerScreen extends Screen {
             int pixels=(int)((width-4)*value);
             g.fill(left+2,top+height-5,left+width-2,top+height-2,0xFF334746);
             g.fill(left+2,top+height-5,left+2+pixels,top+height-2,ACCENT);
-            g.drawCenteredString(font,getMessage(),left+width/2,top+3,INK);
+            int[] target=view.getIntArray("Signal");
+            boolean aligned=target.length==3&&OreScanner.withinTolerance(index,tuning[index],target[index]);
+            g.drawCenteredString(font,getMessage(),left+width/2,top+3,aligned?0xFFAFF3A2:INK);
         }
     }
 }

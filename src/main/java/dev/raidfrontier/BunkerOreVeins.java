@@ -1,5 +1,9 @@
 package dev.raidfrontier;
 
+import net.minecraft.commands.arguments.ResourceLocationArgument;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -9,6 +13,11 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -60,7 +69,8 @@ public final class BunkerOreVeins {
     private record Plan(Map<Long,List<Site>> sections){}
 
     private static final class PlanCache{
-        final OrePalette palette=ores();
+        final OrePalette palette;
+        PlanCache(OrePalette palette){this.palette=palette;}
         final LinkedHashMap<Vein,Plan> plans=new LinkedHashMap<>(16,.75f,true);
         synchronized Plan plan(Vein vein){
             var value=plans.get(vein);
@@ -74,10 +84,101 @@ public final class BunkerOreVeins {
     }
 
     private static synchronized PlanCache cache(ServerLevel level){
-        return CACHES.computeIfAbsent(level,unused->new PlanCache());
+        return CACHES.computeIfAbsent(level,unused->new PlanCache(loadPalette(level)));
     }
 
     private BunkerOreVeins(){}
+
+    static void commands(RegisterCommandsEvent event){
+        event.getDispatcher().register(Commands.literal("raidveins").requires(source->source.hasPermission(2))
+                .then(Commands.literal("list").executes(context->editPalette(context.getSource(),"list","")))
+                .then(Commands.literal("reset").executes(context->editPalette(context.getSource(),"reset","")))
+                .then(Commands.literal("add").then(Commands.argument("block",ResourceLocationArgument.id())
+                        .suggests((context,builder)->SharedSuggestionProvider.suggestResource(BuiltInRegistries.BLOCK.keySet(),builder))
+                        .executes(context->editPalette(context.getSource(),"add",ResourceLocationArgument.getId(context,"block").toString()))))
+                .then(Commands.literal("remove").then(Commands.argument("block",ResourceLocationArgument.id())
+                        .suggests((context,builder)->{
+                            ServerLevel level=context.getSource().getServer().getLevel(Bunkers.KEY);
+                            return SharedSuggestionProvider.suggestResource(level==null?List.of():cache(level).palette.representatives.stream()
+                                    .map(state->BuiltInRegistries.BLOCK.getKey(state.getBlock())).toList(),builder);
+                        }).executes(context->editPalette(context.getSource(),"remove",ResourceLocationArgument.getId(context,"block").toString())))));
+    }
+
+    private static java.nio.file.Path paletteFile(ServerLevel level){
+        return level.getServer().getWorldPath(LevelResource.ROOT).resolve("raidstormfall-vein-ores.txt");
+    }
+
+    private static OrePalette loadPalette(ServerLevel level){
+        var defaults=ores();
+        var file=paletteFile(level);
+        if(!Files.exists(file))return defaults;
+        try{
+            var blocks=new java.util.LinkedHashSet<BlockState>();
+            for(String line:Files.readAllLines(file)){
+                if(line.isBlank())continue;
+                Block block=paletteBlock(line.strip());
+                if(block!=null)blocks.add(block.defaultBlockState());
+            }
+            return new OrePalette(List.copyOf(blocks),defaults.all);
+        }catch(IOException exception){
+            RaidFrontier.LOGGER.warn("Could not read the bunker vein palette",exception);
+            return defaults;
+        }
+    }
+
+    private static Block paletteBlock(String value){
+        ResourceLocation id=ResourceLocation.tryParse(value);
+        if(id==null||!BuiltInRegistries.BLOCK.containsKey(id))return null;
+        Block block=BuiltInRegistries.BLOCK.get(id);
+        var state=block.defaultBlockState();
+        return state.isAir()||state.hasBlockEntity()||!state.getFluidState().isEmpty()?null:block;
+    }
+
+    private static synchronized int editPalette(CommandSourceStack source,String action,String value){
+        ServerLevel level=source.getServer().getLevel(Bunkers.KEY);
+        if(level==null){
+            source.sendFailure(UiText.component("vein_palette.no_level"));
+            return 0;
+        }
+        var palette=cache(level).palette;
+        if(action.equals("list")){
+            String ids=palette.representatives.stream().map(state->BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString())
+                    .collect(java.util.stream.Collectors.joining(", "));
+            source.sendSuccess(()->UiText.component("vein_palette.list",palette.representatives.size(),ids),false);
+            return 1;
+        }
+        var file=paletteFile(level);
+        try{
+            if(action.equals("reset")){
+                Files.deleteIfExists(file);
+                CACHES.remove(level);
+            }else{
+                Block block=paletteBlock(value);
+                if(block==null){
+                    source.sendFailure(UiText.component("vein_palette.invalid",value));
+                    return 0;
+                }
+                var blocks=new ArrayList<>(palette.representatives);
+                var state=block.defaultBlockState();
+                boolean changed=action.equals("remove")?blocks.remove(state):!blocks.contains(state)&&blocks.add(state);
+                if(!changed){
+                    source.sendFailure(UiText.component("vein_palette.unchanged",value));
+                    return 0;
+                }
+                var pending=file.resolveSibling(file.getFileName()+".tmp");
+                Files.write(pending,blocks.stream().map(entry->BuiltInRegistries.BLOCK.getKey(entry.getBlock()).toString()).toList());
+                Files.move(pending,file,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                CACHES.put(level,new PlanCache(new OrePalette(List.copyOf(blocks),palette.all)));
+            }
+        }catch(IOException exception){
+            RaidFrontier.LOGGER.warn("Could not save the bunker vein palette",exception);
+            source.sendFailure(UiText.component("vein_palette.save_error"));
+            return 0;
+        }
+        source.sendSuccess(()->UiText.component("vein_palette.saved"),true);
+        return 1;
+    }
+
 
     static Vein inCell(long seed,int cellX,int cellZ){
         long key=hash(seed^0x492f7ce8c673ba1dL,cellX,0,cellZ);

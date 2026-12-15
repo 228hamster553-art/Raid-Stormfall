@@ -93,6 +93,7 @@ final class BunkerRepair {
     static final class Puzzle {
         static final int SOLDER_MAX=36, CHECKPOINTS=4;
         static final int METER_HOLD_TICKS=8;
+        static final int METER_CAPACITY=6*3;
         static final int LEAKS=7, SHAPES=8, WIDTH=5, FIBER_TILES=20;
         private static final int[][] ROUTES={
                 {5,6,1,2,7,8,9}, {5,0,1,2,3,8,9}, {5,6,7,2,3,4,9},
@@ -142,7 +143,7 @@ final class BunkerRepair {
             measureAt=-1;
             nextBrush=0;
             Arrays.fill(spots,0);
-            charge=12;
+            charge=METER_CAPACITY;
             fuseStage=0;
             stroke=null;
             strokeTile=-1;

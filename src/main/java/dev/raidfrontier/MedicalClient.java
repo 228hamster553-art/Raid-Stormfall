@@ -105,7 +105,7 @@ public final class MedicalClient {
         int flash=Math.max(remaining("Flash"),impactFlash-clock);
         if(dark>0)g.fill(0,0,gw,gh,dark<<24);
         if(flash>0){
-            int alpha=Math.min(241,flash*2);
+            int alpha=Math.min(241,flash*3);
             g.fill(0,0,gw,gh,alpha<<24|0xFFF9E6);
         }
         if(client().options.hideGui)return;
@@ -146,7 +146,7 @@ public final class MedicalClient {
     public static double mouseInterference(double phase){
         if(player==null||remaining("Numb")==0||remaining("NumbDelay")>0)return 0;
         double t=System.nanoTime()*1e-9;
-        double strength=illnesses.getInt("Intensity")*6.4;
+        double strength=illnesses.getInt("Intensity")*8.6;
         return strength*(Math.sin(t*33+phase)+.42*Math.sin(t*53-phase));
     }
 
@@ -168,7 +168,7 @@ public final class MedicalClient {
             }
         }
         if(blurW!=target.width||blurH!=target.height){blurW=target.width;blurH=target.height;blur.resize(blurW,blurH);}
-        float radius=1.8f+Math.min(6.4f,remaining("Haze")*.08f);
+        float radius=3.5f+Math.min(10f,remaining("Haze")*.1f);
         blur.setUniform("Radius",radius);
         try{blur.process(event.getPartialTick().getGameTimeDeltaPartialTick(true));}
         finally{target.bindWrite(false);}

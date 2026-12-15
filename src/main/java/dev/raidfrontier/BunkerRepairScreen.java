@@ -645,7 +645,7 @@ abstract class BunkerRepairScreen extends Screen {
     private static final class ShortCircuit extends BunkerRepairScreen {
         private int selected=-1,measuring=-1;
         private long measurementStart,nextReading;
-        private int breaker=-1;
+        private int breaker=-1, breakerStartY;
         private boolean dragging;
 
         ShortCircuit(CompoundTag view){super(view,"short");}
@@ -710,8 +710,8 @@ abstract class BunkerRepairScreen extends Screen {
                 for(int n=0;n<3;n++)g.fill(48+n*5,row+1,51+n*5,row+2,n<samples[i]?accent():0x6C52726B);
                 if(lead==i||isolated==i)lamp(g,123,row+8,isolated==i?GREEN:RED);
                 if(isolated<0&&samples[i]>=3){
-                    int y=row+7+(breaker==i?Math.clamp(mouseY-(row+7),0,11):0);
-                    g.fill(31,row+2,37,row+16,0xCC2B3E3A);
+                    int y=row+7+(breaker==i?Math.clamp(mouseY-breakerStartY,0,9):0);
+                    g.fill(29,row+1,39,row+18,0xCC2B3E3A);
                     g.fill(30,y-2,38,y+3,breaker==i?AMBER:accent());
                 }
             }
@@ -813,6 +813,7 @@ abstract class BunkerRepairScreen extends Screen {
                 var samples=board.getIntArray("Samples");
                 if(samples.length==6&&samples[row]>=3){
                     breaker=row;
+                    breakerStartY=y;
                     mouseY=y;
                     return true;
                 }
@@ -832,7 +833,10 @@ abstract class BunkerRepairScreen extends Screen {
             if(breaker>=0){
                 int row=breaker;
                 breaker=-1;
-                if(!finished()&&x>=24&&x<=46&&y>=31+row*19&&y<=42+row*19)send("isolate "+(row+1));
+                int top=15+row*19;
+                boolean click=inside(x,y,28,top,12,19)&&Math.abs(y-breakerStartY)<5;
+                boolean pulled=x>=20&&x<=49&&y>=breakerStartY+5;
+                if(!finished()&&(click||pulled))send("isolate "+(row+1));
                 return true;
             }
             if(!dragging)return false;

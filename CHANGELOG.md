@@ -1,3 +1,21 @@
+# Raid:Stormfall 0.17.18
+
+## English
+
+- Ore scanner cleanups have fewer sweeps, accept a one-step tuning difference, and mark aligned controls in green.
+- All 30 crate variants now have editable loot profiles. The editor has a numbered profile picker.
+- Lasting toxin symptoms are more frequent and stronger. Coughing causes severe slowness, weakness and mining fatigue.
+- Use /raidveins list, /raidveins add <block>, /raidveins remove <block> and /raidveins reset to manage the ore palette for newly generated bunker chunks.
+- Click or pull the breaker after taking three readings on a faulty branch in the electrical repair puzzle. The meter has enough charge for three readings on all six branches.
+
+## Русский
+
+- В сканере руд меньше волн на очистку. Допускается погрешность в одно деление, подходящие настройки подсвечиваются зелёным.
+- У всех 30 видов ящиков теперь есть редактируемые профили лута. В редакторе появилась сетка выбора профилей.
+- Побочные эффекты токсинов стали чаще и сильнее. Кашель накладывает сильное замедление, слабость и усталость от добычи.
+- Команды /raidveins list, /raidveins add <блок>, /raidveins remove <блок> и /raidveins reset управляют составом жил для новых чанков бункера.
+- В мини игре ремонта после трёх замеров рычаг неисправной ветви можно нажать или потянуть вниз. Заряда прибора хватает на три замера всех шести ветвей.
+
 # Raid:Stormfall 0.17.17
 
 ## English

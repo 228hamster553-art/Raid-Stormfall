@@ -248,7 +248,8 @@ final class OreScanner extends SavedData {
     static boolean tune(CompoundTag job,int frequency,int phase,int filter){
         if(!job.getBoolean("Hold")||frequency<0||frequency>22||phase<0||phase>23||filter<0||filter>20)return false;
         int[] target=signal(job);
-        if(frequency!=target[0]||phase!=target[1]||filter!=target[2])return false;
+        if(!withinTolerance(0,frequency,target[0])||!withinTolerance(1,phase,target[1])
+                ||!withinTolerance(2,filter,target[2]))return false;
         int sweep=job.getInt("Sweep")+1;
         if(sweep<sweeps(job.getInt("Passed"))){
             job.putInt("Sweep",sweep);
@@ -260,7 +261,13 @@ final class OreScanner extends SavedData {
         return true;
     }
 
-    static int sweeps(int stage){return stage<5?2:3;}
+    static boolean withinTolerance(int channel,int value,int target){
+        int difference=Math.abs(value-target);
+        if(channel==1)difference=Math.min(difference,24-difference);
+        return difference<=1;
+    }
+
+    static int sweeps(int stage){return stage<5?1:2;}
 
     private static void bearing(CompoundTag report,BlockPos from,BlockPos to){
         int dx=to.getX()-from.getX(),dz=to.getZ()-from.getZ(),dy=to.getY()-from.getY();

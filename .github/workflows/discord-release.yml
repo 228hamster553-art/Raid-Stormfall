@@ -20,6 +20,8 @@ jobs:
             secret: DISCORD_WEBHOOK_URL
           - name: Secondary
             secret: DISCORD_WEBHOOK_URL_SECONDARY
+          - name: Third
+            secret: DISCORD_WEBHOOK_URL_THIRD
     steps:
       - name: Notify Discord or verify webhook
         env:

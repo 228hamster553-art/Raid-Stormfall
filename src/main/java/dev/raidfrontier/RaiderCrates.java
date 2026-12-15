@@ -31,7 +31,8 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 final class RaiderCrates extends SavedData {
-    static final int VARIANTS = 15, SKINS = 30;
+    static final int SKINS = 30, VARIANTS = SKINS;
+    private static final int LEGACY_VARIANTS = 15;
     static final int LIMIT = 27;
     static final int LOOT_MAX = LIMIT * 64;
     private static final String[][] DEFAULT_ITEMS = {
@@ -80,7 +81,7 @@ final class RaiderCrates extends SavedData {
 
     static int variant(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
         int skin = variant(level.getBlockState(pos));
-        return skin == 0 ? 0 : get(level.getServer()).assignments.getOrDefault(pos, (skin-1)%VARIANTS+1);
+        return skin == 0 ? 0 : get(level.getServer()).assignments.getOrDefault(pos, skin);
     }
 
     int lastProfile() {
@@ -305,13 +306,14 @@ final class RaiderCrates extends SavedData {
         if (table != null) return table.copy();
         table = new CompoundTag();
         if(variant<1||variant>VARIANTS)return table;
-        table.putInt("Min", variant >= 12 ? 2 : 4);
-        table.putInt("Max", variant >= 12 ? 5 : 8);
-        table.putInt("Mode", variant <= 5 ? 1 : variant <= 10 ? 2 : 3);
+        int base = (variant-1)%LEGACY_VARIANTS+1;
+        table.putInt("Min", base >= 12 ? 2 : 4);
+        table.putInt("Max", base >= 12 ? 5 : 8);
+        table.putInt("Mode", base <= 5 ? 1 : base <= 10 ? 2 : 3);
         table.putInt("Hack", 5);
         table.putInt("Hold", 5);
         ListTag entries = new ListTag();
-        String[] items = DEFAULT_ITEMS[variant - 1];
+        String[] items = DEFAULT_ITEMS[base - 1];
         entries.add(entry("minecraft:" + items[0], 10, 1, 4));
         entries.add(entry("minecraft:" + items[1], 6, 1, 2));
         entries.add(entry("minecraft:" + items[2], 2, 1, 2));
@@ -322,10 +324,10 @@ final class RaiderCrates extends SavedData {
         }
         entries.add(entry("raidfrontier:" + FlashDrive.musicId((variant - 1) % FlashDrive.TRACKS.size()), 1, 1, 1));
         if (variant == 4 || variant == 10) entries.add(entry("raidfrontier:" + FlashDrive.Sensor.THERMOMETER.id, 1, 1, 1));
-        if (variant == 8 || variant == VARIANTS) entries.add(entry("raidfrontier:" + FlashDrive.Sensor.TOXINS.id, 1, 1, 1));
-        if (variant == 6 || variant == 11 || variant == VARIANTS) entries.add(entry("raidfrontier:energy_case", 1, 1, 1));
-        if (variant == VARIANTS) {
-            for (int i = VARIANTS; i < FlashDrive.TRACKS.size(); i++) {
+        if (variant == 8 || base == LEGACY_VARIANTS) entries.add(entry("raidfrontier:" + FlashDrive.Sensor.TOXINS.id, 1, 1, 1));
+        if (variant == 6 || variant == 11 || base == LEGACY_VARIANTS) entries.add(entry("raidfrontier:energy_case", 1, 1, 1));
+        if (base == LEGACY_VARIANTS) {
+            for (int i = LEGACY_VARIANTS; i < FlashDrive.TRACKS.size(); i++) {
                 entries.add(entry("raidfrontier:" + FlashDrive.musicId(i), 1, 1, 1));
             }
         }

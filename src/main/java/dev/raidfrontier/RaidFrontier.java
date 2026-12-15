@@ -119,6 +119,7 @@ public final class RaidFrontier {
         DebugCommands.register(event);
         MedicalCommands.register(event);
         event.getDispatcher().register(BunkerFloodedCavern.locator());
+        BunkerOreVeins.commands(event);
         PdaMap.commands(event);
         EquipmentMenu.commands(event);
         LocationsMenu.commands(event);

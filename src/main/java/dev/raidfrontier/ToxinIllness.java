@@ -17,6 +17,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -78,7 +80,7 @@ final class ToxinIllness {
 
     static int increase(ServerPlayer player,int gain){
         if(gain<=0||!has(player,Effect.SENSITIVE))return gain;
-        return (int)Math.min(Integer.MAX_VALUE,gain*2L);
+        return (int)Math.min(Integer.MAX_VALUE,gain*4L);
     }
 
     static void force(ServerPlayer player,Effect effect){
@@ -145,7 +147,7 @@ final class ToxinIllness {
             }
             if(flags!=original){row.putInt("Mask",flags);PdaProfile.get(player).setDirty();}
             if(player.isSprinting())state.sprintUntil=now+100;
-            if((flags&Effect.COUGH.bit())!=0&&state.coughUntil>now&&state.coughUntil-now<120&&Math.floorMod(state.coughUntil-now,40)==0)
+            if((flags&Effect.COUGH.bit())!=0&&state.coughUntil>now&&Math.floorMod(state.coughUntil-now,40)==0)
                 player.serverLevel().playSound(null,player.getX(),player.getY(),player.getZ(),COUGH.get(),SoundSource.PLAYERS,1.55f,.76f);
             boolean outdoors=player.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
                     &&player.level().canSeeSky(player.blockPosition());
@@ -153,38 +155,47 @@ final class ToxinIllness {
             int points=Toxins.basisPoints(player);
             boolean exerted=now<state.sprintUntil||now<state.irritatedUntil;
             if((flags&Effect.COUGH.bit())!=0&&now>=state.coughCooldown
-                    &&player.getRandom().nextInt(now<state.sprintUntil?3:state.outside>=20?6:23)==0){
-                state.coughUntil=now+120;
-                state.coughCooldown=now+20L*(10+player.getRandom().nextInt(15));
+                    &&player.getRandom().nextInt(now<state.sprintUntil?3:state.outside>=10?3:7)==0){
+                state.coughUntil=now+200;
+                player.setSprinting(false);
+                state.coughCooldown=now+20L*(12+player.getRandom().nextInt(7));
                 player.stopUsingItem();
                 player.serverLevel().playSound(null,player.getX(),player.getY(),player.getZ(),COUGH.get(),SoundSource.PLAYERS,1.85f,.81f);
                 HudNotices.send(player,UiText.component("illness.cough_fit"));
             }
-            if((flags&Effect.HAZE.bit())!=0&&now>=state.hazeCooldown&&player.getRandom().nextInt(exerted?6:20)==0){
+            if((flags&Effect.HAZE.bit())!=0&&now>=state.hazeCooldown&&player.getRandom().nextInt(exerted?2:6)==0){
                 state.hazeStart=now+32;
-                state.hazeEnd=state.hazeStart+(exerted?270:160);
-                state.hazeCooldown=state.hazeEnd+20L*(10+player.getRandom().nextInt(14));
+                state.hazeEnd=state.hazeStart+(exerted?480:340);
+                state.hazeCooldown=state.hazeEnd+20L*(4+player.getRandom().nextInt(6));
                 notify(player,"illness.haze_warning");
             }
             if((flags&Effect.NUMB.bit())!=0&&now>=state.numbCooldown
-                    &&player.getRandom().nextInt(Math.max(3,25-Math.min(points,12500)/560))==0){
-                state.numbStrength=Math.clamp(1+points/3500,1,5);
+                    &&player.getRandom().nextInt(Math.max(2,9-Math.min(points,12500)/1700))==0){
+                state.numbStrength=Math.clamp(4+points/2500,4,9);
                 state.numbStart=now+32;
-                state.numbEnd=state.numbStart+72+state.numbStrength*22;
-                state.numbCooldown=state.numbEnd+20L*(8+player.getRandom().nextInt(12));
+                state.numbEnd=state.numbStart+100+state.numbStrength*30;
+                state.numbCooldown=state.numbEnd+20L*(4+player.getRandom().nextInt(7));
                 notify(player,"illness.numb_warning");
             }
             if((flags&Effect.EYES.bit())!=0){
                 BlockPos eye=BlockPos.containing(player.getX(),player.getEyeY(),player.getZ());
                 int light=Math.max(player.level().getBrightness(LightLayer.BLOCK,eye),
                         player.level().getBrightness(LightLayer.SKY,eye)-player.level().getSkyDarken());
-                if(state.light>=0&&light>=11&&light-state.light>=6){
-                    state.flashUntil=now+200;
+                if(state.light>=0&&light>=9&&light-state.light>=4){
+                    state.flashUntil=now+360;
                     notify(player,"illness.flash");
                 }
-                if(state.light>=10&&light<=5)state.adaptUntil=now+300;
+                if(state.light>=8&&light<=6)state.adaptUntil=now+460;
                 state.light=light;
             }else state.light=-1;
+            if((flags&Effect.COUGH.bit())!=0&&state.coughUntil>now){
+                player.setSprinting(false);
+                player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,24,4,true,false));
+                player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,24,3,true,false));
+                player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,24,2,true,false));
+            }
+            if((flags&Effect.NUMB.bit())!=0&&now>=state.numbStart&&now<state.numbEnd)
+                player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,24,3,true,false));
             sync(player,state,now);
         }
     }
@@ -203,9 +214,9 @@ final class ToxinIllness {
         data.putInt("Numb",(int)Math.max(0,state.numbEnd-now));
         data.putInt("Intensity",state.numbStrength);
         data.putInt("Flash",(int)Math.max(0,state.flashUntil-now));
-        int dark=state.light>=0&&state.light<8?(8-state.light)*20:0;
-        if(now<state.adaptUntil)dark+=Math.min(155,(int)(state.adaptUntil-now));
-        data.putInt("Dark",Math.min(dark,223));
+        int dark=state.light>=0&&state.light<10?(10-state.light)*23:0;
+        if(now<state.adaptUntil)dark+=Math.min(205,(int)(state.adaptUntil-now));
+        data.putInt("Dark",Math.min(dark,242));
         PacketDistributor.sendToPlayer(player,new View(data));
     }
 
