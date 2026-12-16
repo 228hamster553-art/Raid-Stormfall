@@ -56,7 +56,7 @@ public final class StormfallCreative {
     }
 
     private static Section classify(ItemLike item,String id){
-        if(id.equals("vant")||id.startsWith("vant_")||id.equals("data_drive")||id.equals("credit_chip"))return Section.VBOT;
+        if(id.equals("veot")||id.equals("vant")||id.startsWith("vant_")||id.equals("data_drive")||id.equals("credit_chip"))return Section.VBOT;
         if(id.startsWith("zone_")||id.endsWith("_wand")||id.contains("debug")||id.startsWith("admin_"))return Section.ADMIN;
         if(item instanceof FlashDrive)return Section.PDA;
         if(item instanceof BlockItem){

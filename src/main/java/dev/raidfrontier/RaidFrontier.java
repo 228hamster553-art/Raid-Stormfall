@@ -56,6 +56,7 @@ public final class RaidFrontier {
         BunkerSystems.register(bus);
         BunkerEconomy.register(bus);
         Vant.register(bus);
+        Veot.register(bus);
         StormfallCreative.register(bus);
         DeathLocker.register(bus);
         bus.addListener(CraftQueue::network);
@@ -123,6 +124,7 @@ public final class RaidFrontier {
         event.getDispatcher().register(BunkerFloodedCavern.locator());
         BunkerOreVeins.commands(event);
         Vant.commands(event);
+        Veot.commands(event);
         PdaMap.commands(event);
         EquipmentMenu.commands(event);
         LocationsMenu.commands(event);
@@ -162,6 +164,7 @@ public final class RaidFrontier {
         if (event.getTabKey().location().equals(ResourceLocation.withDefaultNamespace("functional_blocks"))) {
             event.accept(TERMINAL.get());
             event.accept(Vant.COMPUTER.get());
+            event.accept(Veot.BLOCK.get());
             event.accept(ELEVATOR.get());
             event.accept(INHIBITOR.get());
             Laboratory.creative(event);
@@ -225,7 +228,7 @@ public final class RaidFrontier {
     }
 
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer leaving) Vant.logout(leaving);
+        if (event.getEntity() instanceof ServerPlayer leaving) {Vant.logout(leaving);Veot.logout(leaving);}
         if (event.getEntity() instanceof ServerPlayer player) {
             RaidOperations.forgetConnection(player);
             RaidSignals.finishPursuit(player);

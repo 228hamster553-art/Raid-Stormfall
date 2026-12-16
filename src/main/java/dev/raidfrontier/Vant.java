@@ -134,8 +134,50 @@ final class Vant extends SavedData {
         for(Tag item:clientCatalog)output.accept(disk((CompoundTag)item));
     }
 
+    record Destination(ServerLevel level,BlockPos pos){}
+
+    static boolean hasTerminalCode(MinecraftServer server,String code){
+        return get(server).terminalCodes.contains(code);
+    }
+
+    static ListTag knownCodes(MinecraftServer server){
+        var rows=new ListTag();
+        for(String code:get(server).terminalCodes.getAllKeys().stream().sorted().toList())
+            rows.add(net.minecraft.nbt.StringTag.valueOf(code));
+        return rows;
+    }
+
+    static Destination destination(MinecraftServer server,String code){
+        String address=get(server).terminalCodes.getString(code);
+        int separator=address.lastIndexOf(':');
+        if(separator<0)return null;
+        var dimension=ResourceLocation.tryParse(address.substring(0,separator));
+        if(dimension==null)return null;
+        var level=server.getLevel(net.minecraft.resources.ResourceKey.create(Registries.DIMENSION,dimension));
+        if(level==null)return null;
+        BlockPos pos;
+        try{pos=BlockPos.of(Long.parseLong(address.substring(separator+1)));}
+        catch(NumberFormatException error){return null;}
+        if(!level.getWorldBorder().isWithinBounds(pos))return null;
+        level.getChunkAt(pos);
+        if(!(level.getBlockEntity(pos) instanceof Machine unit)||!code.equals(unit.terminalCode))return null;
+        return new Destination(level,pos);
+    }
+
+    private static String address(BlockEntity block){
+        return block.getLevel().dimension().location()+":"+block.getBlockPos().asLong();
+    }
+
+    private void removeTerminalCode(Machine machine){
+        String code=machine.terminalCode;
+        if(!code.isEmpty()&&terminalCodes.getString(code).equals(address(machine))){
+            terminalCodes.remove(code);
+            setDirty();
+        }
+    }
+
     private String terminalCode(Machine machine){
-        String address=machine.getLevel().dimension().location()+":"+machine.getBlockPos().asLong();
+        String address=address(machine);
         String code=machine.terminalCode;
         if(!code.isEmpty()&&(!terminalCodes.contains(code)||terminalCodes.getString(code).equals(address))){
             if(!terminalCodes.contains(code)){
@@ -230,6 +272,7 @@ final class Vant extends SavedData {
         @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity entity,ItemStack stack){
             if(entity instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine){
                 machine.owner=player.getUUID();
+                get(player.server).terminalCode(machine);
                 machine.setChanged();
             }
         }
@@ -260,7 +303,8 @@ final class Vant extends SavedData {
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         @Override protected void onRemove(BlockState state,Level level,BlockPos pos,BlockState replacement,boolean moving){
-            if(!state.is(replacement.getBlock())&&level instanceof ServerLevel&&level.getBlockEntity(pos) instanceof Machine machine){
+            if(!state.is(replacement.getBlock())&&level instanceof ServerLevel world&&level.getBlockEntity(pos) instanceof Machine machine){
+                get(world.getServer()).removeTerminalCode(machine);
                 for(var stack:machine.disks)Block.popResource(level,pos,stack);
                 machine.disks.clear();
             }
@@ -277,6 +321,12 @@ final class Vant extends SavedData {
         private int pendingSlot=-1, duration, revision;
         private String operation="";
         Machine(BlockPos pos,BlockState state){super(ENTITY.get(),pos,state);}
+        @Override public void onLoad(){
+            super.onLoad();
+            if(getLevel() instanceof ServerLevel world&&world.getServer().overworld()!=null)
+                get(world.getServer()).terminalCode(this);
+        }
+
         boolean claim(ServerPlayer player){
             if(owner==null){owner=player.getUUID();setChanged();}
             return owner.equals(player.getUUID());
@@ -900,7 +950,7 @@ final class Vant extends SavedData {
         var registrar=event.registrar("1");
         registrar.playToClient(View.TYPE,View.CODEC,(p,ctx)->ctx.enqueueWork(()->VantScreen.receive(p.data())));
         registrar.playToServer(Action.TYPE,Action.CODEC,(p,ctx)->ctx.enqueueWork(()->{
-            if(ctx.player() instanceof ServerPlayer player)get(player.server).answer(player,p.data());
+            if(ctx.player() instanceof ServerPlayer player&&!Veot.receive(player,p.data()))get(player.server).answer(player,p.data());
         }));
     }
 }

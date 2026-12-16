@@ -1,3 +1,17 @@
+# Raid:Stormfall 0.17.25
+
+## English
+
+- VBOT has a fixed desktop, column sorting from the upper left, themed text editors and VANT branding in the wallpaper. App windows can still maximize within the desktop.
+- Added the VEOT group evacuation lift with UESC destination lookup, waveform calibration, a 15-second stabilization period, and a timed confirmation window.
+- VEOT has a public codes document with a creative-protected section. Creative settings control timing, the evacuation area, naming, breakdowns, repair, the terminal directory and activity history.
+
+## Русский
+
+- Рабочий стол VBOT фиксирован. Иконки сортируются колонками из верхнего левого угла, текстовые файлы оформлены в цветах интерфейса, на обои возвращена надпись VANT. Окна можно развернуть в пределах рабочего стола.
+- Добавлен лифт VEOT для групповой эвакуации по кодам UESC. Перед вызовом нужно откалибровать волну и выждать 15 секунд стабилизации. По прибытии доступно подтверждение отправки.
+- В VEOT есть общий документ с разделом, который редактируется только в креативе. В креативе также доступны настройка таймеров, зоны, названия, поломки, ремонт, список терминалов и журнал.
+
 # Raid:Stormfall 0.17.24
 
 ## English

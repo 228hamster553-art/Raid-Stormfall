@@ -43,11 +43,11 @@ final class VantScreen extends Screen {
             0xFFFF923F,0xFFFFDB55,0xFFB5E34E,0xFF37A456,0xFF51E1AA,0xFF30BEDA,0xFF4381E2,0xFF2D398A,0xFF783FBE,0xFFFF80C8};
     private enum Tool { ERASER, BRUSH, PENCIL, SPRAY, PICKER }
     private static final String[] WORDMARK={
-            " __     __   ____    ____    ______",
-            "/ /    / /  / __ )  / __ \\  /_  __/",
-            "\\ \\   / /  / __  | / / / /   / /",
-            " \\ \\_/ /  / /_/ / / /_/ /   / /",
-            "  \\___/  /_____/  \\____/   /_/"
+            " __      __    ___    _   __  ______",
+            " \\ \\    / /   / _ |  / | / / /_  __/",
+            "  \\ \\  / /   / __ | /  |/ /   / /",
+            "   \\ \\/ /   / / | |/ /|  /   / /",
+            "    \\__/   /_/  |_/_/ |_/   /_/"
     };
     private static final String[] MODES={"location","groups","upgrades","credit"};
     private final Map<String,Window> windows=new LinkedHashMap<>();
@@ -62,11 +62,14 @@ final class VantScreen extends Screen {
     private String folder, product="", selectedGroup="", selectedLocation="", status="";
     private AbstractWidget focused;
     private final List<TileTarget> tileTargets=new ArrayList<>();
-    private int desktopPage;
+    private int desktopScroll,desktopRows,visibleDesktopRows;
+    private double desktopWheel;
+    private final int[] veotTune={12,12,8};
+    private VeotSlider veotSlider;
+    private record VeotSlider(int index,int x,int width){}
     private String inspected="", waitingApp="";
     private float overlayScale=1f;
     private int surfaceW,surfaceH;
-    private boolean fullDesktop;
     private ResizeDrag resizeDrag;
     private Form dialog;
     private Menu context;
@@ -103,7 +106,7 @@ final class VantScreen extends Screen {
     private static final class Window {
         final String id;
         final Map<String,EditBox> inputs=new LinkedHashMap<>();
-        int x,y,w,h,page,lastPixel=-1,gridIndex;
+        int x,y,w,h,page,lastPixel=-1,gridIndex,viewTab;
         byte[] art;
         VantWorkspace.Grid grid;
         Bounds restore;
@@ -144,7 +147,23 @@ final class VantScreen extends Screen {
     }
 
     private void update(CompoundTag state){
+        boolean codeChanged=view!=null&&state.getBoolean("Veot")&&!view.getString("Code").equals(state.getString("Code"));
         view=state;
+        if(codeChanged){
+            veotTune[0]=12;veotTune[1]=12;veotTune[2]=8;
+            var dispatch=windows.get("veot_send");
+            if(dispatch!=null){
+                dispatch.inputs.remove("veot_code");
+                dispatch.inputs.remove("veot_code_init");
+            }
+            clearInputFocus();
+            veotSlider=null;
+        }
+        if(state.getBoolean("Veot")&&!state.getBoolean("Creative")){
+            windows.remove("veot_settings");
+            windows.remove("veot_codes");
+            windows.remove("veot_log");
+        }
         syncedAt=Util.getMillis();
         var message=state.getString("Status");
         if(!message.isEmpty()){status=message;statusAt=syncedAt;}
@@ -183,21 +202,17 @@ final class VantScreen extends Screen {
         windows.values().forEach(this::clamp);
         updateDialogs(view.getString("Status"));
     }
+    private boolean veot(){return view.getBoolean("Veot");}
+
     private void placeDesktop(){
         overlayScale=Math.max(.15f,Math.min(width*.74f/DESKTOP_W,height*.85f/DESKTOP_H));
         surfaceW=Math.round(width/overlayScale);
         surfaceH=Math.round(height/overlayScale);
-        left=fullDesktop?0:(surfaceW-DESKTOP_W)/2;
-        right=fullDesktop?surfaceW:left+DESKTOP_W;
-        top=fullDesktop?0:(surfaceH-DESKTOP_H)/2;
-        bottom=fullDesktop?surfaceH:top+DESKTOP_H;
-    }
-
-    private void toggleDesktop(){
-        fullDesktop=!fullDesktop;
-        context=null;
-        placeDesktop();
-        windows.values().forEach(this::clamp);
+        int desktopW=veot()?500:DESKTOP_W,desktopH=veot()?310:DESKTOP_H;
+        left=(surfaceW-desktopW)/2;
+        right=left+desktopW;
+        top=(surfaceH-desktopH)/2;
+        bottom=top+desktopH;
     }
 
     @Override public boolean isPauseScreen(){return false;}
@@ -316,10 +331,10 @@ final class VantScreen extends Screen {
         g.renderOutline(left,top,right-left,bottom-top,BORDER);
         g.fill(left+1,top+1,right-1,top+21,PANEL);
         g.hLine(left, right-1,top+21,BORDER);
-        button(g,null,left+7,top+4,56,label("exit"),false,this::onClose);
-        text(g,view.getBoolean("Admin")?label("editor"):label("credits",view.getInt("Credits")),left+73,top+7,PALE,right-left-155);
-        text(g,"VBOT",right-89,top+7,GOLD,52);
-        button(g,null,right-34,top+4,29,fullDesktop?"<>":"[ ]",false,this::toggleDesktop);
+        text(g,veot()?"VEOT / 1.04":"VBOT / 1.12",left+8,top+7,GOLD,100);
+        String headline=veot()?view.getString("Name"):view.getBoolean("Admin")?label("editor"):label("credits",view.getInt("Credits"));
+        text(g,headline,left+105,top+7,PALE,right-left-171);
+        button(g,null,right-62,top+4,56,label("exit"),false,this::onClose);
         if(!view.getBoolean("Admin")&&!view.getBoolean("Locked"))drawDesktop(g);
         if(view.getBoolean("Locked"))g.drawCenteredString(font,label("locked_desktop"),(left+right)/2,top+24,GOLD);
         g.flush();
@@ -337,7 +352,7 @@ final class VantScreen extends Screen {
         g.fill(left+1,bottom-15,right-1,bottom-1,PANEL);
         g.hLine(left,right-1,bottom-16,BORDER);
         String bar=!status.isEmpty()&&Util.getMillis()-statusAt<6500?label(status)
-                :view.getBoolean("Admin")?label("admin_help"):label("desktop_help");
+                :veot()?label("veot_help"):view.getBoolean("Admin")?label("admin_help"):label("desktop_help");
         int taskWidth=busy()?Math.min(126,(right-left)/2):0;
         text(g,bar,left+6,bottom-11,DIM,right-left-12-taskWidth);
         if(taskWidth>0)button(g,null,right-taskWidth-2,bottom-15,taskWidth,
@@ -395,19 +410,20 @@ final class VantScreen extends Screen {
         }
         g.pose().popPose();
         var tiles=tiles("");
-        int cols=columns(),capacity=cols*2;
-        int pages=Math.max(1,Math.ceilDiv(tiles.size(),capacity));
-        desktopPage=Math.clamp(desktopPage,0,pages-1);
-        for(int i=desktopPage*capacity;i<Math.min(tiles.size(),(desktopPage+1)*capacity);i++){
+        visibleDesktopRows=Math.max(1,(bottom-top-56)/(iconHeight()+3));
+        desktopRows=Math.max(visibleDesktopRows,Math.ceilDiv(tiles.size(),columns()));
+        desktopScroll=Math.clamp(desktopScroll,0,desktopRows-visibleDesktopRows);
+        for(int i=0;i<tiles.size();i++){
             var tile=tiles.get(i);
-            Point point=iconPos(tile.layout(),i%capacity);
+            Point point=iconPos(tile.layout(),i);
+            if(point.y()<top+24||point.y()+iconHeight()>bottom-17)continue;
             icon(g,tile,null,point.x(),point.y());
         }
-        if(pages>1){
-            int x=right-78,y=top+24;
-            button(g,null,x,y,18,"<",false,()->desktopPage=Math.max(0,desktopPage-1));
-            text(g,(desktopPage+1)+"/"+pages,x+23,y+4,DIM,33);
-            button(g,null,x+55,y,18,">",false,()->desktopPage=Math.min(pages-1,desktopPage+1));
+        if(desktopRows>visibleDesktopRows){
+            int x=right-6,y=top+24,h=bottom-y-18,thumb=Math.max(12,h*visibleDesktopRows/desktopRows);
+            int shift=(h-thumb)*desktopScroll/(desktopRows-visibleDesktopRows);
+            g.fill(x,y,x+3,y+h,BLACK);
+            g.fill(x,y+shift,x+3,y+shift+thumb,BORDER);
         }
     }
 
@@ -421,13 +437,18 @@ final class VantScreen extends Screen {
         int[] layout=view.getCompound("Layout").getIntArray(key);
         if(layout.length==2)return new Point(left+Math.clamp(layout[0],4,right-left-w),
                 top+Math.clamp(layout[1],22,maxY-top));
-        int col=index%columns(), row=index/columns(), span=(right-left)/columns();
-        int height=bottom-top, topRow=Math.min((int)(height*.59f),height-2*h-24);
-        return new Point(left+span*col+(span-w)/2,top+topRow+row*(h+2));
+        int rows=Math.max(1,desktopRows);
+        int col=index/rows,row=index%rows,span=(right-left-12)/columns();
+        return new Point(left+6+span*col+(span-w)/2,top+30+(row-desktopScroll)*(h+3));
     }
 
     private List<Tile> tiles(String parent){
         List<Tile> result=new ArrayList<>();
+        if(veot()){
+            for(String app:Veot.APPS)if(!app.equals("veot_settings")||view.getBoolean("Creative"))
+                result.add(new Tile(app,"app",label(app),""));
+            return result;
+        }
         if(parent.isEmpty()){
             for(String app:VantWorkspace.APPS)result.add(new Tile(app,"app",appName(app),""));
             if(!view.getString("TerminalCode").isEmpty())
@@ -504,15 +525,15 @@ final class VantScreen extends Screen {
 
     private void drawGlyph(GuiGraphics g,String key,int x,int y){
         String[] pixels=switch(key){
-            case "depart"->DEPART_GLYPH;
+            case "depart","veot_send"->DEPART_GLYPH;
             case "terrain"->FOLDER_GLYPH;
-            case "disks"->DRIVES_GLYPH;
+            case "disks","veot_connect"->DRIVES_GLYPH;
             case "shop"->SHOP_GLYPH;
-            case "settings"->SETTINGS_GLYPH;
+            case "settings","veot_settings"->SETTINGS_GLYPH;
             case "paint","picture"->PAINT_GLYPH;
             case "trash"->TRASH_GLYPH;
             case "folder"->FOLDER_GLYPH;
-            case "note","system"->NOTE_GLYPH;
+            case "note","system","veot_public"->NOTE_GLYPH;
             default->DISC_GLYPH;
         };
         g.fill(x-2,y+2,x+18,y+18,0x80381509);
@@ -564,6 +585,12 @@ final class VantScreen extends Screen {
             case "inspect"->inspect(g,win);
             case "terminal_info"->terminalInfo(g,win);
             case "journal"->journal(g,win);
+            case "veot_send"->veotDispatch(g,win);
+            case "veot_connect"->veotConnect(g,win);
+            case "veot_public"->veotPublic(g,win);
+            case "veot_settings"->veotSettings(g,win);
+            case "veot_codes"->veotCodes(g,win);
+            case "veot_log"->veotLog(g,win);
             default->{
                 if(win.id.startsWith("file-"))openNode(g,win,win.id.substring(5),false);
                 else if(win.id.startsWith("draw-"))openNode(g,win,win.id.substring(5),true);
@@ -640,7 +667,7 @@ final class VantScreen extends Screen {
                     ()->desk("density",tag->tag.putInt("Value",density)));
         }
         button(g,win,x,y+38,w,label("sort_icons"),false,()->{
-            icons.clear();desktopPage=0;
+            icons.clear();desktopScroll=0;
             desk("sort",tag->{});
         });
         button(g,win,x,y+58,w,label(view.getCompound("Protected").getBoolean("desktop")?"change_password":"set_desktop_password"),
@@ -853,7 +880,8 @@ final class VantScreen extends Screen {
 
         @Override public void renderWidget(GuiGraphics g,int mx,int my,float delta){
             if(!visible)return;
-            renderBackground(g);
+            g.fill(getX(),getY(),getX()+getWidth(),getY()+getHeight(),PANEL);
+            g.renderOutline(getX(),getY(),getWidth(),getHeight(),isFocused()?GOLD:BORDER);
             clip(g,getX()+1,getY()+1,getX()+getWidth()-1,getY()+getHeight()-1);
             g.pose().pushPose();
             g.pose().translate(0,-scrollAmount(),0);
@@ -1070,6 +1098,230 @@ final class VantScreen extends Screen {
         Consumer<CompoundTag> fill=tag->{tag.putString("Id",tile.id());tag.putString("Parent",parent);};
         if(tile.kind().equals("disc"))send("move_cd",fill);
         else desk("relocate",fill);
+    }
+
+    private long veotRemaining(String key){
+        return Math.max(0,view.getLong(key)-(Util.getMillis()-syncedAt)/50);
+    }
+
+    private void veotDispatch(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+27,w=win.w-20;
+        String code=view.getString("Code");
+        text(g,label("veot_destination"),x,y,GOLD,w);
+        if(view.getBoolean("Broken")){
+            wrap(g,label("veot_broken"),x,y+21,w,3,RED);
+            return;
+        }
+        if(view.getBoolean("Called")){
+            text(g,code,x,y+19,PALE,w);
+            boolean arrived=view.getBoolean("Arrived");
+            text(g,label(arrived?"veot_accept_time":"veot_wait_time",
+                    time(veotRemaining(arrived?"AcceptTicks":"WaitTicks"))),x,y+36,GOLD,w);
+            wrap(g,label(arrived?"veot_zone_hint":"veot_return_hint"),x,y+53,w,4,DIM);
+            if(arrived)button(g,win,x,win.y+win.h-23,w,label("veot_confirm_group"),true,()->send("veot_transfer",tag->{}));
+            return;
+        }
+        var input=input(g,win,"veot_code",x,y+15,w,"UESC-XXX-XXX",12);
+        if(!win.inputs.containsKey("veot_code_init")){
+            input.setValue(code);
+            win.inputs.put("veot_code_init",input);
+        }
+        String proposed=input.getValue().strip().toUpperCase(java.util.Locale.ROOT);
+        boolean selected=!code.isEmpty()&&code.equals(proposed);
+        button(g,win,x,y+35,w,label("veot_set_code"),false,()->send("veot_code",tag->tag.putString("Code",proposed)));
+        text(g,label(selected&&view.getBoolean("Calibrated")?"veot_calibrated":"veot_needs_connection"),x,y+56,DIM,w);
+        if(selected&&view.getBoolean("Calibrated"))
+            button(g,win,x,win.y+win.h-23,w,label("veot_call"),true,()->send("veot_call",tag->{}));
+        else button(g,win,x,win.y+win.h-23,w,label("veot_connect"),false,()->open("veot_connect"));
+    }
+
+    private void veotConnect(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+25,w=win.w-20;
+        var target=view.getIntArray("Signal");
+        if(view.getBoolean("Broken")||target.length!=3){
+            text(g,label(view.getBoolean("Broken")?"veot_broken":"veot_need_code"),x,y+6,RED,w);
+            return;
+        }
+        int graphH=Math.clamp(win.h-132,28,90);
+        text(g,view.getString("Code"),x,y,GOLD,w);
+        int gy=y+13,span=(w-8)/3;
+        g.fill(x,gy,x+w,gy+graphH,BLACK);
+        g.renderOutline(x,gy,w,graphH,BORDER);
+        for(int by=gy+6;by<gy+graphH;by+=6)g.hLine(x+1,x+w-2,by,0x36694929);
+        for(int bx=x+12;bx<x+w-1;bx+=12)g.vLine(bx,gy+1,gy+graphH-2,0x36694929);
+        plot(g,target,x+2,gy+2,w-4,graphH-4,DIM,true);
+        plot(g,veotTune,x+2,gy+2,w-4,graphH-4,GOLD,false);
+        boolean holding=view.getLong("Calibration")>0;
+        boolean calibrated=view.getBoolean("Calibrated");
+        int rowY=gy+graphH+7;
+        if(!holding&&!calibrated){
+            String[] labels={"veot_frequency","veot_phase","veot_gain"};
+            for(int i=0;i<3;i++){
+                int index=i,sx=x+i*(span+4);
+                int max=Veot.LIMITS[i]-1;
+                g.fill(sx,rowY,sx+span,rowY+18,BLACK);
+                g.renderOutline(sx,rowY,span,18,BORDER);
+                g.fill(sx+1,rowY+14,sx+1+(span-2)*veotTune[i]/max,rowY+17,GOLD);
+                text(g,label(labels[i],veotTune[i]),sx+4,rowY+3,PALE,span-7);
+                hits.add(new Hit(win,sx,rowY,span,18,()->{
+                    veotSlider=new VeotSlider(index,sx,span);
+                    setVeotSlider(mx);
+                }));
+            }
+            text(g,label("veot_match_hint"),x,rowY+24,DIM,w);
+            button(g,win,x,win.y+win.h-23,w,label("veot_lock_signal"),true,
+                    ()->send("veot_tune",tag->tag.putIntArray("Values",veotTune.clone())));
+        }else if(holding){
+            long left=veotRemaining("Calibration");
+            text(g,label("veot_stabilizing",time(left)),x,rowY+5,GOLD,w);
+            g.fill(x,rowY+19,x+w,rowY+26,BLACK);
+            g.fill(x,rowY+19,x+(int)((Veot.HOLD_TICKS-left)*w/Veot.HOLD_TICKS),rowY+26,GOLD);
+            g.renderOutline(x,rowY+19,w,7,BORDER);
+        }else{
+            text(g,label("veot_calibrated"),x,rowY+5,GOLD,w);
+            button(g,win,x,win.y+win.h-23,w,label("veot_send"),false,()->open("veot_send"));
+        }
+    }
+
+    private void setVeotSlider(int x){
+        var slider=veotSlider;
+        int maximum=Veot.LIMITS[slider.index()]-1;
+        veotTune[slider.index()]=Math.clamp(Math.round((x-slider.x())*maximum/(float)Math.max(1,slider.width()-1)),0,maximum);
+    }
+
+    private static void plot(GuiGraphics g,int[] values,int x,int y,int w,int h,int color,boolean dashed){
+        int prior=y+h/2;
+        for(int i=0;i<w;i++){
+            double position=i/(double)Math.max(1,w-1);
+            double angle=2*Math.PI*(position*(1.15+values[0]*.155)+values[1]/(double)Veot.LIMITS[1]);
+            double height=Math.sin(angle)*(.24+values[2]*.039)+.14*Math.sin(angle*2.7+.3);
+            int next=y+h/2+(int)Math.round(height*h*.51);
+            if(i>0&&(!dashed||i%8<5))g.vLine(x+i,Math.min(prior,next)-1,Math.max(prior,next)+1,color);
+            prior=next;
+        }
+    }
+
+    private void veotPublic(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+26,w=win.w-20;
+        button(g,win,x,y,(w-5)/2,label("veot_pinned"),win.viewTab==0,()->{win.viewTab=0;win.note=null;win.page=0;});
+        button(g,win,x+(w+5)/2,y,(w-5)/2,label("veot_notes"),win.viewTab==1,()->{win.viewTab=1;win.note=null;win.page=0;});
+        boolean pinned=win.viewTab==0;
+        String value=view.getString(pinned?"Pinned":"Public");
+        if(pinned&&!view.getBoolean("Creative")){
+            List<FormattedCharSequence> lines=font.split(Component.literal(value),w);
+            int capacity=Math.max(1,(win.h-77)/12);
+            page(g,win,lines.size(),capacity);
+            if(lines.isEmpty())text(g,label("veot_empty_codes"),x,y+25,DIM,w);
+            for(int i=0;i<capacity&&i+win.page*capacity<lines.size();i++)
+                g.drawString(font,lines.get(i+win.page*capacity),x,y+23+i*12,PALE,false);
+            button(g,win,x+w-103,win.y+win.h-23,103,label("veot_copy_text"),false,()->minecraft.keyboardHandler.setClipboard(value));
+            return;
+        }
+        int h=win.h-75;
+        if(win.note==null){
+            win.note=new NoteEditor(x,y+21,w,h);
+            win.note.setCharacterLimit(4000);
+            win.note.setValue(value);
+        }
+        win.note.setX(x);win.note.setY(y+21);win.note.setSize(w,h);
+        win.note.render(g,mx,my,0);
+        fields.add(new Field(win,win.note));
+        button(g,win,x,win.y+win.h-23,w,label("save"),false,
+                ()->send(pinned?"veot_pinned":"veot_public",tag->tag.putString("Text",win.note.getValue())));
+    }
+
+    private void veotSettings(GuiGraphics g,Window win){
+        if(!view.getBoolean("Creative"))return;
+        int x=win.x+10,y=win.y+25,w=win.w-20,span=(w-4)/2;
+        button(g,win,x,y,span,label("veot_general"),win.viewTab==0,()->win.viewTab=0);
+        button(g,win,x+span+4,y,span,label("veot_zone"),win.viewTab==1,()->win.viewTab=1);
+        y+=22;
+        int[] zone=view.getIntArray("Zone");
+        if(zone.length!=6)return;
+        var name=edit(win,"veot_name",label("veot_name"),40);
+        var wait=edit(win,"veot_wait",label("veot_wait_setting"),5);
+        var accept=edit(win,"veot_accept",label("veot_accept_setting"),5);
+        var failure=edit(win,"veot_failure",label("veot_failure_setting"),5);
+        if(!win.inputs.containsKey("veot_settings_init")){
+            name.setValue(view.getString("Name"));
+            wait.setValue(Integer.toString(view.getInt("Wait")));
+            accept.setValue(Integer.toString(view.getInt("Accept")));
+            failure.setValue(Integer.toString(view.getInt("Failure")));
+            win.inputs.put("veot_settings_init",name);
+            for(int i=0;i<6;i++)edit(win,"veot_zone"+i,"",4).setValue(Integer.toString(zone[i]));
+        }
+        if(win.viewTab==0){
+            input(g,win,"veot_name",x,y,w,label("veot_name"),40);
+            String[] labels={"veot_wait_setting","veot_accept_setting","veot_failure_setting"};
+            String[] keys={"veot_wait","veot_accept","veot_failure"};
+            int slot=(w-8)/3;
+            for(int i=0;i<3;i++){
+                int fieldX=x+i*(slot+4);
+                text(g,label(labels[i]),fieldX,y+23,DIM,slot);
+                input(g,win,keys[i],fieldX,y+34,slot,"",5);
+            }
+            text(g,label("veot_failure_hint"),x,y+53,DIM,w);
+            button(g,win,x,y+66,span,label("veot_all_codes"),false,()->openRaw("veot_codes"));
+            button(g,win,x+span+4,y+66,span,label("journal"),false,()->openRaw("veot_log"));
+            button(g,win,x,y+84,span,label("veot_repair"),false,()->send("veot_repair",tag->{}));
+        }else{
+            text(g,label("veot_zone_hint_settings"),x,y,DIM,w);
+            int slot=(w-93)/3;
+            for(int row=0;row<2;row++){
+                int start=row*3, yy=y+19+row*21;
+                for(int col=0;col<3;col++)
+                    input(g,win,"veot_zone"+(start+col),x+col*(slot+3),yy,slot,"XYZ".substring(col,col+1),4);
+                button(g,win,x+w-83,yy,83,label(row==0?"veot_corner_a":"veot_corner_b"),false,()->{
+                    int[] here=view.getIntArray("Here");
+                    if(here.length==3)for(int col=0;col<3;col++)
+                        win.inputs.get("veot_zone"+(start+col)).setValue(Integer.toString(here[col]));
+                });
+            }
+        }
+        button(g,win,x+w-90,win.y+win.h-23,90,label("save"),true,()->{
+            int[] next=new int[6];
+            try{
+                for(int i=0;i<6;i++)next[i]=Integer.parseInt(win.inputs.get("veot_zone"+i).getValue().strip());
+                int wSeconds=Integer.parseInt(wait.getValue().strip());
+                int aSeconds=Integer.parseInt(accept.getValue().strip());
+                int bSeconds=Integer.parseInt(failure.getValue().strip());
+                send("veot_config",tag->{
+                    tag.putString("Name",name.getValue());tag.putInt("Wait",wSeconds);tag.putInt("Accept",aSeconds);
+                    tag.putInt("Failure",bSeconds);tag.putIntArray("Zone",next);
+                });
+            }catch(NumberFormatException error){announce("veot_bad_settings");}
+        });
+    }
+
+    private void veotCodes(GuiGraphics g,Window win){
+        if(!view.getBoolean("Creative"))return;
+        int x=win.x+10,y=win.y+26,w=win.w-20;
+        var codes=view.getList("Codes",Tag.TAG_STRING);
+        if(codes.isEmpty())text(g,label("veot_empty_codes"),x,y,DIM,w);
+        int capacity=Math.max(1,(win.h-53)/17);
+        page(g,win,codes.size(),capacity);
+        for(int i=0;i<capacity&&i+win.page*capacity<codes.size();i++){
+            String code=codes.getString(i+win.page*capacity);
+            button(g,win,x,y+i*17,w,code,false,()->{
+                minecraft.keyboardHandler.setClipboard(code);
+                announce("code_copied");
+            });
+        }
+    }
+
+    private void veotLog(GuiGraphics g,Window win){
+        if(!view.getBoolean("Creative"))return;
+        int x=win.x+10,y=win.y+26,w=win.w-20;
+        var log=view.getList("Log",Tag.TAG_COMPOUND);
+        if(log.isEmpty())text(g,label("empty_journal"),x,y,DIM,w);
+        int capacity=Math.max(1,(win.h-53)/15);
+        page(g,win,log.size(),capacity);
+        for(int i=0;i<capacity&&i+win.page*capacity<log.size();i++){
+            var row=log.getCompound(i+win.page*capacity);
+            String detail=row.getString("Detail");
+            text(g,label("audit."+row.getString("Action"))+(detail.isEmpty()?"":"  "+detail),x,y+i*15,PALE,w-54);
+            text(g,time(Math.max(0,view.getLong("Now")-row.getLong("Time"))),x+w-49,y+i*15,DIM,48);
+        }
     }
 
     private void depart(GuiGraphics g,Window win){
@@ -1451,7 +1703,7 @@ final class VantScreen extends Screen {
         Window win=at(x,y);
         TileTarget tile=tileAt(win,x,y);
         if(button==1){
-            if(view.getBoolean("Locked")||view.getBoolean("Admin"))return true;
+            if(view.getBoolean("Locked")||view.getBoolean("Admin")||veot())return true;
             if(tile!=null)tileMenu(tile.tile(),mx,my);
             else if(win!=null&&win.id.startsWith("file-")&&node(win.id.substring(5)).getString("Kind").equals("folder"))
                 folderMenu(win.id.substring(5),mx,my);
@@ -1497,6 +1749,7 @@ final class VantScreen extends Screen {
             clamp(win);
             return true;
         }
+        if(veotSlider!=null){setVeotSlider((int)x);return true;}
         if(stroke!=null){markPaint(x,y);return true;}
         if(draggingWindow!=null){
             draggingWindow.x=(int)x-dragX;draggingWindow.y=(int)y-dragY;
@@ -1518,6 +1771,7 @@ final class VantScreen extends Screen {
         x/=overlayScale;y/=overlayScale;
         draggingWindow=null;
         resizeDrag=null;
+        veotSlider=null;
         if(stroke!=null){
             stroke.window().lastPixel=-1;stroke=null;return true;
         }
@@ -1545,7 +1799,7 @@ final class VantScreen extends Screen {
             }else if(!source.parent().isEmpty()&&win==null)move(source,"");
             else if(source.parent().isEmpty()){
                 Point point=icons.get(source.layout());
-                if(point!=null)send("layout",tag->{tag.putString("Icon",source.layout());
+                if(point!=null&&!veot())send("layout",tag->{tag.putString("Icon",source.layout());
                     tag.putIntArray("Position",new int[]{point.x(),point.y()});});
             }
             return true;
@@ -1554,12 +1808,20 @@ final class VantScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
-        return focused!=null&&focused.mouseScrolled(x/overlayScale,y/overlayScale,horizontal,vertical);
+        double px=x/overlayScale,py=y/overlayScale;
+        if(focused!=null&&focused.mouseScrolled(px,py,horizontal,vertical))return true;
+        if(at(px,py)==null&&px>=left&&px<right&&py>=top+22&&py<bottom-16&&desktopRows>visibleDesktopRows){
+            desktopWheel-=vertical;
+            int scroll=(int)desktopWheel;
+            desktopWheel-=scroll;
+            desktopScroll=Math.clamp(desktopScroll+scroll,0,desktopRows-visibleDesktopRows);
+            return true;
+        }
+        return false;
     }
 
     @Override public boolean charTyped(char value,int modifiers){return focused!=null&&focused.charTyped(value,modifiers);}
     @Override public boolean keyPressed(int code,int scan,int modifiers){
-        if(code==299){toggleDesktop();return true;}
         if(code==256){
             if(context!=null){context=null;return true;}
             if(!windows.isEmpty()&&!view.getBoolean("Admin")){
