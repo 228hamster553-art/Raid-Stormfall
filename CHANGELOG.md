@@ -1,3 +1,13 @@
+# Raid:Stormfall 0.17.20
+
+## English
+
+- Reduced the VANT desktop frame and replaced the solid wordmark with centered slanted ASCII lettering. Added amber CRT glow, grain and occasional interference.
+
+## Русский
+
+- Рабочий стол VANT стал немного компактнее, а логотип теперь собран из наклонных строк с ASCII-символами и расположен ближе к центру. Добавлены янтарное свечение, зерно и редкие полосы помех.
+
 # Raid:Stormfall 0.17.19
 
 ## English

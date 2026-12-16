@@ -33,7 +33,15 @@ final class VantScreen extends Screen {
     private static final int BLACK=0xFF100B08, PANEL=0xFF22160D, TITLE=0xFF3B2414,
             GOLD=0xFFFFBD68, PALE=0xFFFFD798, DIM=0xFFB88A5C, BORDER=0xFF966132,
             RED=0xFFFF6B50, RED_BG=0xFF4A2118;
+    private static final ResourceLocation CRT=ResourceLocation.fromNamespaceAndPath(RaidFrontier.ID,"textures/gui/vant_crt.png");
     private static final String[] APPS={"depart","terrain","disks","shop"};
+    private static final String[] WORDMARK={
+            " __     __   ____    _   __   ______",
+            "/ /    / /  / __ \\  / | / /  /_  __/",
+            "\\ \\   / /  / /_/ / /  |/ /    / /",
+            " \\ \\_/ /  / __  / / /|  /    / /",
+            "  \\___/  /_/ /_/ /_/ |_/    /_/"
+    };
 
     private static final String[] MODES={"location","groups","upgrades","credit"};
     private static boolean hud;
@@ -136,9 +144,9 @@ final class VantScreen extends Screen {
     }
 
     @Override protected void init(){
-        int margin=Math.min(34,Math.max(4,(width-320)/2));
+        int margin=Math.min(Math.max(4,width/10),Math.max(4,(width-320)/2));
         left=margin;right=width-margin;
-        top=Math.min(19,Math.max(3,(height-218)/2));bottom=height-top;
+        top=Math.min(Math.max(3,height/13),Math.max(3,(height-218)/2));bottom=height-top;
         if(view.getBoolean("Admin")&&windows.isEmpty())open("editor");
         windows.values().forEach(this::clamp);
     }
@@ -190,9 +198,7 @@ final class VantScreen extends Screen {
         mx=mouseX;my=mouseY;
         hits.clear();fields.clear();
         g.fill(0,0,width,height,BLACK);
-        g.fillGradient(left,top,right,bottom,0xFF3E2113,0xFF160F0B);
-        for(int y=top+1;y<bottom;y+=3)g.fill(left,y,right,y+1,0x28000000);
-        for(int x=left+2;x<right;x+=4)g.fill(x,top,x+1,bottom,0x09000000);
+        drawCrt(g);
         g.renderOutline(left,top,right-left,bottom-top,BORDER);
         g.fill(left+1,top+1,right-1,top+21,0xFF24160D);
         g.hLine(left, right-1,top+21,BORDER);
@@ -220,15 +226,47 @@ final class VantScreen extends Screen {
         g.pose().popPose();
     }
 
+    private void drawCrt(GuiGraphics g){
+        int w=right-left,h=bottom-top;
+        g.blit(CRT,left,top,w,h,0f,0f,256,256,256,256);
+        for(int y=top+1;y<bottom;y+=3)g.fill(left,y,right,y+1,0x14000000);
+        long now=Util.getMillis();
+        int sweep=top+(int)(now/29%h);
+        int start=Math.max(top,sweep-12), end=Math.min(bottom,sweep+11);
+        g.fillGradient(left,start,right,sweep,0x00FFAA58,0x17FFAA58);
+        g.fillGradient(left,sweep,right,end,0x17FFAA58,0x00FFAA58);
+        if(now%5300<520){
+            int noise=top+22+(int)((now/5300*43)%Math.max(1,h-39));
+            int phase=(int)(now/74);
+            for(int i=0;i<19;i++){
+                int x=left+Math.floorMod(i*61+phase*23,w);
+                int y=Math.clamp(noise+Math.floorMod(i*17+phase,11)-5,top,bottom-1);
+                int length=2+Math.floorMod(i*13+phase*7,18);
+                g.fill(x,y,Math.min(right,x+length),y+1,i%3==0?0x55FFC079:0x77090000);
+            }
+        }
+    }
+
     private void drawDesktop(GuiGraphics g){
         int center=(left+right)/2;
-        String[] letters={"10001 01110 10001 11111","10001 10001 11001 00100","10001 11111 10101 00100",
-                "01010 10001 10011 00100","00100 10001 10001 00100"};
-        int cell=Math.max(2,Math.min(5,(right-left)/87)), logoX=center-letters[0].length()*cell/2;
-        for(int r=0;r<letters.length;r++)for(int x=0;x<letters[r].length();x++)
-            if(letters[r].charAt(x)=='1')
-                g.fill(logoX+x*cell,top+37+r*cell,logoX+(x+1)*cell,top+37+(r+1)*cell,GOLD);
-        g.drawCenteredString(font,"V A N T",center,top+43+letters.length*cell,DIM);
+        int columns=WORDMARK[0].length();
+        float scale=Math.min(1.38f,(right-left-36)/(columns*6f));
+        int logoY=top+(int)((bottom-top)*.39f-WORDMARK.length*4*scale);
+        g.pose().pushPose();
+        g.pose().translate(center-columns*3*scale,logoY,0);
+        g.pose().scale(scale,scale,1);
+        for(int row=0;row<WORDMARK.length;row++){
+            for(int column=0;column<WORDMARK[row].length();column++){
+                char glyph=WORDMARK[row].charAt(column);
+                if(glyph==' ')continue;
+                int x=column*6;
+                int y=row*8;
+                String symbol=String.valueOf(glyph);
+                g.drawString(font,symbol,x+1,y+1,0xFF77411F,false);
+                g.drawString(font,symbol,x,y,GOLD,false);
+            }
+        }
+        g.pose().popPose();
         for(int i=0;i<APPS.length;i++)icon(g,APPS[i],label(APPS[i]),i,false);
         for(int i=0;i<rows("Disks").size();i++)icon(g,"cd"+i,rows("Disks").getCompound(i).getString("Name"),4+i,true);
     }
@@ -240,10 +278,16 @@ final class VantScreen extends Screen {
         int[] layout=view.getCompound("Layout").getIntArray(key);
         if(layout.length==2)return new Point(left+Math.clamp(layout[0],4,right-left-72),
                 top+Math.clamp(layout[1],22,bottom-top-54));
-        int row=index<4?0:1+(index-4)/cols;
-        int column=index<4?index:(index-4)%cols;
-        int span=(right-left-12)/cols;
-        return new Point(left+6+column*span,Math.min(bottom-55,top+70+row*43));
+        int desktopHeight=bottom-top;
+        if(index<4){
+            int span=(right-left)/4;
+            int y=top+Math.min((int)(desktopHeight*.59f),desktopHeight-98);
+            return new Point(left+span*index+(span-72)/2,y);
+        }
+        int row=(index-4)/cols,column=(index-4)%cols;
+        int span=(right-left)/cols;
+        int y=top+Math.min((int)(desktopHeight*.76f)+row*42,desktopHeight-54);
+        return new Point(left+span*column+(span-72)/2,y);
     }
 
     private void icon(GuiGraphics g,String key,String name,int index,boolean disc){
@@ -293,7 +337,8 @@ final class VantScreen extends Screen {
 
     private void drawWindow(GuiGraphics g,Window win){
         g.fill(win.x+4,win.y+5,win.x+win.w+4,win.y+win.h+5,0xA0000000);
-        g.fill(win.x,win.y,win.x+win.w,win.y+win.h,PANEL);
+        g.fillGradient(win.x,win.y,win.x+win.w,win.y+win.h,0xFF372116,PANEL);
+        for(int y=win.y+21;y<win.y+win.h-1;y+=3)g.fill(win.x+1,y,win.x+win.w-1,y+1,0x12000000);
         g.renderOutline(win.x,win.y,win.w,win.h,GOLD);
         g.fill(win.x+1,win.y+1,win.x+win.w-1,win.y+19,TITLE);
         g.hLine(win.x,win.x+win.w-1,win.y+19,BORDER);
@@ -612,6 +657,7 @@ final class VantScreen extends Screen {
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         if(button!=0)return false;
+        mx=(int)x;my=(int)y;
         Window win=null;
         for(var candidate:windows.values())if(candidate.at(x,y))win=candidate;
         if(win!=null){
