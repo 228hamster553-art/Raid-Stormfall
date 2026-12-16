@@ -1572,6 +1572,7 @@
   "raidfrontier.ui.vant.scan_required": "Нажми «Поиск дисков», чтобы увидеть их содержимое",
   "raidfrontier.ui.vant.scanning": "Поиск дисков  [%s]",
   "raidfrontier.ui.vant.scan_rate": "Одна секунда на диск",
+  "raidfrontier.ui.vant.task_progress": "Загрузка  %s%%",
   "raidfrontier.ui.vant.progress": "Выполняется операция",
   "raidfrontier.ui.vant.result": "Результат операции",
   "raidfrontier.ui.vant.success": "Успешно",

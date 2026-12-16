@@ -57,7 +57,7 @@ final class VantScreen extends Screen {
     private String writeId="";
     private int startX,startY, dragX,dragY, disk=-1, adminMode, tick, left,top,right,bottom, mx,my;
     private long syncedAt,statusAt;
-    private boolean moved;
+    private boolean moved, progressHidden;
     private String result="", resultName="";
     private int resultCount;
 
@@ -152,14 +152,12 @@ final class VantScreen extends Screen {
     }
 
     private void updateDialogs(String message){
-        boolean wasLoading=windows.containsKey("progress");
+        boolean wasLoading=windows.containsKey("progress")||progressHidden;
         if(busy()){
-            if(!wasLoading){
-                clearInputFocus();
-                open("progress");
-            }
+            if(!wasLoading)open("progress");
         }else{
             windows.remove("progress");
+            progressHidden=false;
             if(message.equals("scanned")||message.equals("written")||message.equals("ejected")
                     ||wasLoading&&!message.isEmpty()){
                 result=message;
@@ -171,9 +169,20 @@ final class VantScreen extends Screen {
         }
     }
 
-    private Window modal(){
-        var progress=windows.get("progress");
-        return progress!=null?progress:windows.get("result");
+    private void toggleProgress(){
+        if(!busy())return;
+        if(!windows.isEmpty()&&windows.values().stream().reduce((previous,next)->next).orElseThrow().id.equals("progress")){
+            hideProgress();
+        }else{
+            progressHidden=false;
+            open("progress");
+        }
+    }
+
+    private void hideProgress(){
+        progressHidden=true;
+        windows.remove("progress");
+        clearInputFocus();
     }
 
     private void open(String id){
@@ -183,7 +192,8 @@ final class VantScreen extends Screen {
             boolean dialog=id.equals("progress")||id.equals("result");
             int w=Math.min(dialog?236:id.equals("editor")?343:318,right-left-12);
             int h=Math.min(dialog?100:id.equals("editor")?202:192,bottom-top-39);
-            win=new Window(id,(width-w)/2+(dialog?0:offset),dialog?(height-h)/2:top+30+offset,w,h);
+            int y=dialog?top+24:top+30+offset;
+            win=new Window(id,(width-w)/2+(dialog?0:offset),y,w,h);
         }
         windows.put(id,win);
         clamp(win);
@@ -214,7 +224,6 @@ final class VantScreen extends Screen {
         for(var window:windows.values()){
             g.pose().pushPose();
             g.pose().translate(0,0,40+70*layer++);
-            if(window==modal())g.fill(left+1,top+22,right-1,bottom-16,0x990B0705);
             drawWindow(g,window,window==active);
             g.flush();
             g.pose().popPose();
@@ -225,7 +234,10 @@ final class VantScreen extends Screen {
         g.hLine(left,right-1,bottom-16,BORDER);
         String bar=!status.isEmpty()&&Util.getMillis()-statusAt<6500?label(status)
                 :view.getBoolean("Admin")?label("admin_help"):label("desktop_help");
-        text(g,bar,left+6,bottom-11,DIM,right-left-12);
+        int taskWidth=busy()?Math.min(126,(right-left)/2):0;
+        text(g,bar,left+6,bottom-11,DIM,right-left-12-taskWidth);
+        if(taskWidth>0)button(g,null,right-taskWidth-2,bottom-15,taskWidth,
+                label("task_progress",percent()),false,this::toggleProgress);
         g.pose().popPose();
     }
 
@@ -315,17 +327,17 @@ final class VantScreen extends Screen {
             "##############","#............#","#........#...#","#.........#..#","#..########..#",
             "#.........#..#","#........#...#","#............#","##############"};
     private static final String[] FOLDER_GLYPH={
-            ".######.......","##....########","#............#","#.###########.",
-            "##..........#.","#..........#..","#..........#..","############.."};
+            "######........","#....#########","#............#","##############",
+            "#............#","#............#","#............#","##############"};
     private static final String[] DRIVES_GLYPH={
-            ".############.","##..........##","#....####....#","#..######..#.#",
-            "#......#.....#","##############","#..#......##.#","##############"};
+            "##############","#............#","#.####....##.#","#............#","##############",
+            "#............#","#.####....##.#","#............#","##############"};
     private static final String[] SHOP_GLYPH={
-            "..###....###..","..####..####..","...########...",".....####.....",
-            "...########...","..##.####.##..",".##..####..##.","##...####...##",".....####....."};
+            "##############","#............#","#.....##.....#","#.....##.....#","#...######...#",
+            "#.....##.....#","#.....##.....#","#............#","##############"};
     private static final String[] DISC_GLYPH={
-            "....######....","..##......##..",".#..#.......#.","#..#..##.....#","#.....##.....#",
-            "#........#...#",".#......#...#.","..##......##..","....######...."};
+            "##############","#.........##.#","#...######...#","#...#....#...#","#...#.##.#...#",
+            "#...#....#...#","#...######...#","#.##.........#","##############"};
 
     private static void drawGlyph(GuiGraphics g,String key,int x,int y){
         String[] pixels=switch(key){
@@ -349,24 +361,15 @@ final class VantScreen extends Screen {
         int x=win.x,y=win.y,w=win.w,h=win.h;
         int trim=active?GOLD:BORDER;
         g.fill(x+3,y+5,x+w+5,y+h+5,0xAA000000);
-        g.fillGradient(x+1,y+4,x+w-1,y+h-4,0xFF3C2415,PANEL);
-        g.fill(x+4,y+h-4,x+w-4,y+h-1,PANEL);
-        g.fillGradient(x+4,y+1,x+w-4,y+19,active?0xFF6D3D21:0xFF463023,0xFF311D10);
-        for(int row=y+23;row<y+h-4;row+=3)g.fill(x+2,row,x+w-2,row+1,0x1B000000);
-        g.hLine(x+4,x+w-5,y,trim);
-        g.hLine(x+4,x+w-5,y+h-1,trim);
-        g.vLine(x,y+4,y+h-4,trim);
-        g.vLine(x+w-1,y+4,y+h-4,trim);
-        for(int i=1;i<4;i++){
-            g.fill(x+i,y+4-i,x+i+1,y+5-i,trim);
-            g.fill(x+w-1-i,y+4-i,x+w-i,y+5-i,trim);
-            g.fill(x+i,y+h-5+i,x+i+1,y+h-4+i,trim);
-            g.fill(x+w-1-i,y+h-5+i,x+w-i,y+h-4+i,trim);
-        }
+        g.fillGradient(x+1,y+1,x+w-1,y+h-1,0xFF3C2415,PANEL);
+        g.fillGradient(x+1,y+1,x+w-1,y+19,active?0xFF6D3D21:0xFF463023,0xFF311D10);
+        for(int row=y+23;row<y+h-1;row+=3)g.fill(x+2,row,x+w-2,row+1,0x1B000000);
+        g.renderOutline(x,y,w,h,trim);
         g.hLine(x+1,x+w-2,y+19,trim);
         g.fill(x+7,y+6,x+9,y+13,trim);
         text(g,label(win.id),x+14,y+6,active?PALE:DIM,w-49);
-        if(!win.id.equals("progress"))button(g,win,x+w-23,y+2,17,"X",false,()->closeWindow(win));
+        if(win.id.equals("progress"))button(g,win,x+w-23,y+2,17,"_",false,this::hideProgress);
+        else button(g,win,x+w-23,y+2,17,"X",false,()->closeWindow(win));
         g.enableScissor(win.x+1,win.y+20,win.x+win.w-1,win.y+win.h-1);
         switch(win.id){
             case "depart"->depart(g,win);
@@ -443,11 +446,19 @@ final class VantScreen extends Screen {
         }
     }
 
+    private long remaining(){
+        return Math.max(0,view.getLong("Remaining")-(Util.getMillis()-syncedAt)/50);
+    }
+
+    private int percent(){
+        int duration=Math.max(1,view.getInt("Duration"));
+        return Math.clamp((int)((duration-remaining())*100/duration),0,99);
+    }
+
     private void progress(GuiGraphics g,Window win){
         int x=win.x+12,y=win.y+28,w=win.w-24;
-        long remaining=Math.max(0,view.getLong("Remaining")-(Util.getMillis()-syncedAt)/50);
-        int duration=Math.max(1,view.getInt("Duration"));
-        int percent=Math.clamp((int)((duration-remaining)*100/duration),0,99);
+        long remaining=remaining();
+        int percent=percent();
         String operation=view.getString("Operation");
         String title=switch(operation){
             case "scan"->label("scanning",view.getInt("ScanCount"));
@@ -736,8 +747,6 @@ final class VantScreen extends Screen {
         mx=(int)x;my=(int)y;
         Window win=null;
         for(var candidate:windows.values())if(candidate.at(x,y))win=candidate;
-        Window dialog=modal();
-        if(dialog!=null&&win!=dialog)return true;
         if(win!=null){
             windows.remove(win.id);windows.put(win.id,win);
         }
@@ -790,9 +799,11 @@ final class VantScreen extends Screen {
     @Override public boolean charTyped(char value,int modifiers){return focused!=null&&focused.charTyped(value,modifiers);}
     @Override public boolean keyPressed(int code,int scan,int modifiers){
         if(code==256){
-            if(windows.containsKey("progress"))return true;
-            if(!windows.isEmpty()&&!view.getBoolean("Admin"))closeWindow(new ArrayList<>(windows.values()).getLast());
-            else onClose();
+            if(!windows.isEmpty()&&!view.getBoolean("Admin")){
+                var active=new ArrayList<>(windows.values()).getLast();
+                if(active.id.equals("progress"))hideProgress();
+                else closeWindow(active);
+            }else onClose();
             return true;
         }
         return focused!=null&&focused.keyPressed(code,scan,modifiers);

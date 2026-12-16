@@ -1,3 +1,15 @@
+# Raid:Stormfall 0.17.22
+
+## English
+
+- VANT has square desktop icons, square window corners and separate, non-modal progress and result windows.
+- Progress windows can be moved behind other apps or minimized to the task button while the operation continues.
+
+## Русский
+
+- У иконок и рамок окон VANT теперь прямые углы. Окна прогресса и результата открываются без затемнения и блокировки рабочего стола.
+- Окно прогресса можно оставить за другим приложением или свернуть в нижнюю панель. Операция продолжится.
+
 # Raid:Stormfall 0.17.21
 
 ## English

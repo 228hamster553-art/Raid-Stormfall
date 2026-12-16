@@ -1572,6 +1572,7 @@
   "raidfrontier.ui.vant.scan_required": "Search for discs to see their contents",
   "raidfrontier.ui.vant.scanning": "Scanning drives  [%s]",
   "raidfrontier.ui.vant.scan_rate": "One second per disc",
+  "raidfrontier.ui.vant.task_progress": "Progress  %s%%",
   "raidfrontier.ui.vant.progress": "Operation in progress",
   "raidfrontier.ui.vant.result": "Operation result",
   "raidfrontier.ui.vant.success": "Complete",
