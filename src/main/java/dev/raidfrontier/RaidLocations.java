@@ -158,6 +158,14 @@ final class RaidLocations extends SavedData {
                 && unlocked(current, PdaProfile.get(player).player(player).getCompound(OWNED_ZONES));
     }
 
+    static void grantAccess(ServerPlayer player,CompoundTag location){
+        var profiles=PdaProfile.get(player);
+        var profile=profiles.player(player);
+        if(!profile.contains(OWNED_ZONES,Tag.TAG_COMPOUND))profile.put(OWNED_ZONES,new CompoundTag());
+        profile.getCompound(OWNED_ZONES).putBoolean(location.getUUID(ACCESS_ID).toString(),true);
+        profiles.setDirty();
+    }
+
     ListTag zoneOptions(ServerPlayer player) {
         CompoundTag owned = PdaProfile.get(player).player(player).getCompound(OWNED_ZONES);
         ListTag result = new ListTag();

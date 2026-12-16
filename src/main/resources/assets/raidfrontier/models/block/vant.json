@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "raidfrontier:block/vant_side",
+    "north": "raidfrontier:block/vant_front",
+    "east": "raidfrontier:block/vant_side",
+    "south": "raidfrontier:block/vant_side",
+    "west": "raidfrontier:block/vant_side",
+    "up": "raidfrontier:block/vant_side",
+    "down": "raidfrontier:block/vant_side"
+  }
+}

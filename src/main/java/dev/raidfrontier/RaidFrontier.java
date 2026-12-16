@@ -55,6 +55,7 @@ public final class RaidFrontier {
         PowerCables.register(bus);
         BunkerSystems.register(bus);
         BunkerEconomy.register(bus);
+        Vant.register(bus);
         DeathLocker.register(bus);
         bus.addListener(CraftQueue::network);
         bus.addListener(AdminPanel::network);
@@ -120,6 +121,7 @@ public final class RaidFrontier {
         MedicalCommands.register(event);
         event.getDispatcher().register(BunkerFloodedCavern.locator());
         BunkerOreVeins.commands(event);
+        Vant.commands(event);
         PdaMap.commands(event);
         EquipmentMenu.commands(event);
         LocationsMenu.commands(event);
@@ -158,6 +160,7 @@ public final class RaidFrontier {
     private static void addCreativeItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey().location().equals(ResourceLocation.withDefaultNamespace("functional_blocks"))) {
             event.accept(TERMINAL.get());
+            event.accept(Vant.COMPUTER.get());
             event.accept(ELEVATOR.get());
             event.accept(INHIBITOR.get());
             Laboratory.creative(event);
@@ -175,6 +178,7 @@ public final class RaidFrontier {
 
     private static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            Vant.login(player);
             if (!player.getPersistentData().getBoolean(INITIALIZED) && Bunkers.enter(player)) {
                 player.getPersistentData().putBoolean(INITIALIZED, true);
                 if (Notices.enabled(player)) player.sendSystemMessage(Component.translatable("raidfrontier.bunker.welcome"));
@@ -220,6 +224,7 @@ public final class RaidFrontier {
     }
 
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer leaving) Vant.logout(leaving);
         if (event.getEntity() instanceof ServerPlayer player) {
             RaidOperations.forgetConnection(player);
             RaidSignals.finishPursuit(player);
@@ -258,6 +263,7 @@ public final class RaidFrontier {
         }
         Terminals.tickHeaters(event.getServer());
         OreScanner.tick(event.getServer());
+        Vant.tick(event.getServer());
         Knockout.tick(event.getServer());
         VeinGuide.tick(event.getServer());
         Laboratory.tick(event.getServer());

@@ -1,3 +1,19 @@
+# Raid:Stormfall 0.17.19
+
+## English
+
+- Added the experimental VANT workstation with a CRT desktop, draggable windows and icons, and an optional HUD.
+- Record data discs to import terrain files and unlock bunker products. Open a terrain file or enter its path in Departures to deploy.
+- Credit CDs can store up to 10,000 credits each. Move credits from your VANT wallet or between inserted discs. Bunker orders arrive in 3–15 minutes.
+- Admin commands: /raidvant disks, /raidvant give, /raidvant credits <amount>, and /raidvant deliver.
+
+## Русский
+
+- Добавлен экспериментальный компьютер VANT. Окна и иконки можно двигать мышью. HUD компьютера включается отдельно.
+- Диски данных добавляют файлы местности и открывают товары бункера. Для высадки выбери файл или введи его путь в «Отправлениях».
+- Кредитные CD вмещают до 10 000 кредитов. Пополняй их с кошелька VANT или переводи деньги между вставленными дисками. Заказы доставляются за 3–15 минут.
+- Команды администратора /raidvant disks, /raidvant give, /raidvant credits <сумма> и /raidvant deliver.
+
 # Raid:Stormfall 0.17.18
 
 ## English
