@@ -1567,5 +1567,19 @@
   "raidfrontier.ui.vant.product.laboratory": "Готовит лекарства от симптомов токсинов.",
   "block.raidfrontier.vant": "Компьютер VANT",
   "item.raidfrontier.vant_data_cd": "CD накопитель данных",
-  "item.raidfrontier.vant_credit_cd": "Кредитный CD накопитель"
+  "item.raidfrontier.vant_credit_cd": "Кредитный CD накопитель",
+  "raidfrontier.ui.vant.scan_disks": "Поиск дисков",
+  "raidfrontier.ui.vant.scan_required": "Нажми «Поиск дисков», чтобы увидеть их содержимое",
+  "raidfrontier.ui.vant.scanning": "Поиск дисков  [%s]",
+  "raidfrontier.ui.vant.scan_rate": "Одна секунда на диск",
+  "raidfrontier.ui.vant.progress": "Выполняется операция",
+  "raidfrontier.ui.vant.result": "Результат операции",
+  "raidfrontier.ui.vant.success": "Успешно",
+  "raidfrontier.ui.vant.failure": "Ошибка",
+  "raidfrontier.ui.vant.scan_done": "Найдено дисков: %s. Выбери диск, чтобы посмотреть данные.",
+  "raidfrontier.ui.vant.scan_none": "Диски не найдены. Вставь диск и повтори поиск.",
+  "raidfrontier.ui.vant.write_done": "Данные с диска «%s» перенесены. Диск израсходован.",
+  "raidfrontier.ui.vant.eject_done": "Диск «%s» возвращён в инвентарь.",
+  "raidfrontier.ui.vant.scan_changed": "Состав дисков изменился. Запусти поиск заново.",
+  "raidfrontier.ui.vant.ok": "ОК"
 }

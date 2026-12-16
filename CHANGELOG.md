@@ -1,3 +1,17 @@
+# Raid:Stormfall 0.17.21
+
+## English
+
+- Redesigned VANT windows and desktop icons with a single amber icon palette.
+- The disk manager reveals contents after a search of one second per inserted disc. Searches, writes and ejections show progress and a separate result dialog.
+- Removed the optional VANT HUD. Credits and delivery times appear in the bunker shop.
+
+## Русский
+
+- Обновлены окна и иконки VANT. У всех иконок теперь один янтарный цвет.
+- Список дисков открывается после поиска, по секунде на каждый вставленный диск. Поиск, запись и извлечение показывают прогресс и отдельное окно результата.
+- Убран HUD VANT. Кредиты и сроки доставки отображаются в магазине бункера.
+
 # Raid:Stormfall 0.17.20
 
 ## English

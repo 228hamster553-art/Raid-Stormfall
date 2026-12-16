@@ -25,7 +25,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid=RaidFrontier.ID,value=Dist.CLIENT)
@@ -44,9 +43,6 @@ final class VantScreen extends Screen {
     };
 
     private static final String[] MODES={"location","groups","upgrades","credit"};
-    private static boolean hud;
-    private static CompoundTag hudData=new CompoundTag();
-    private static long hudAt;
     private final Map<String,Window> windows=new LinkedHashMap<>();
     private final Map<String,Point> icons=new LinkedHashMap<>();
     private final List<Hit> hits=new ArrayList<>();
@@ -62,6 +58,8 @@ final class VantScreen extends Screen {
     private int startX,startY, dragX,dragY, disk=-1, adminMode, tick, left,top,right,bottom, mx,my;
     private long syncedAt,statusAt;
     private boolean moved;
+    private String result="", resultName="";
+    private int resultCount;
 
     private record Point(int x,int y){}
     private record Hit(Window window,int x,int y,int w,int h,Runnable press){
@@ -85,11 +83,6 @@ final class VantScreen extends Screen {
 
     static void receive(CompoundTag state){
         var client=Minecraft.getInstance();
-        if(state.getBoolean("Hud")){
-            hudData.put("Orders",state.getList("Orders",Tag.TAG_COMPOUND));
-            hudAt=Util.getMillis();
-            return;
-        }
         if(state.contains("Catalog",Tag.TAG_LIST)){
             Vant.clientCatalog(state.getList("Catalog",Tag.TAG_COMPOUND));
             if(client.level!=null&&client.player!=null){
@@ -109,34 +102,16 @@ final class VantScreen extends Screen {
 
     @SubscribeEvent static void logout(ClientPlayerNetworkEvent.LoggingOut event){
         Vant.resetClientCatalog();
-        hud=false;
-        hudData=new CompoundTag();
-    }
-    @SubscribeEvent static void drawHud(RenderGuiEvent.Post event){
-        var client=Minecraft.getInstance();
-        if(!hud||client.player==null||client.screen!=null||client.options.hideGui)return;
-        var g=event.getGuiGraphics();
-        String credits=label("credits",hudData.getInt("Credits"));
-        int elapsed=(int)((Util.getMillis()-hudAt)/50);
-        var orders=hudData.getList("Orders",Tag.TAG_COMPOUND);
-        String delivery=orders.isEmpty()?label("no_orders"):label("eta",time(
-                Math.max(0,orders.getCompound(0).getLong("Remaining")-elapsed)));
-        int w=Math.max(client.font.width(credits),client.font.width(delivery))+14;
-        int x=8;
-        g.fill(x,8,x+w,45,0xED1F130C);
-        g.fill(x,8,x+2,45,RED);
-        g.drawString(client.font,"VANT",x+7,12,GOLD,false);
-        g.drawString(client.font,credits,x+7,23,PALE,false);
-        g.drawString(client.font,delivery,x+7,34,DIM,false);
     }
 
     private void update(CompoundTag state){
         view=state;
         syncedAt=Util.getMillis();
-        if(!state.getBoolean("Admin")){hudData=state;hudAt=syncedAt;}
         var message=state.getString("Status");
         if(!message.isEmpty()){status=message;statusAt=syncedAt;}
-        if(disk>=rows("Disks").size())disk=-1;
+        if(state.getBoolean("ScanReady")&&disk>=rows("Disks").size())disk=-1;
+        if(message.equals("written")||message.equals("ejected"))disk=-1;
+        if(width>0)updateDialogs(message);
         if(status.equals("ordered")&&!message.isEmpty()){cart.clear();windows.remove("cart");}
         if(status.equals("created")&&!message.isEmpty()){
             adminProducts.clear();groups.clear();selectedGroup="";selectedLocation="";
@@ -149,6 +124,7 @@ final class VantScreen extends Screen {
         top=Math.min(Math.max(3,height/13),Math.max(3,(height-218)/2));bottom=height-top;
         if(view.getBoolean("Admin")&&windows.isEmpty())open("editor");
         windows.values().forEach(this::clamp);
+        updateDialogs(view.getString("Status"));
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta){}
@@ -175,13 +151,39 @@ final class VantScreen extends Screen {
         return String.format(java.util.Locale.ROOT,"%d:%02d",seconds/60,seconds%60);
     }
 
+    private void updateDialogs(String message){
+        boolean wasLoading=windows.containsKey("progress");
+        if(busy()){
+            if(!wasLoading){
+                clearInputFocus();
+                open("progress");
+            }
+        }else{
+            windows.remove("progress");
+            if(message.equals("scanned")||message.equals("written")||message.equals("ejected")
+                    ||wasLoading&&!message.isEmpty()){
+                result=message;
+                resultName=view.getString("CompletedName");
+                resultCount=view.getInt("ScanCount");
+                clearInputFocus();
+                open("result");
+            }
+        }
+    }
+
+    private Window modal(){
+        var progress=windows.get("progress");
+        return progress!=null?progress:windows.get("result");
+    }
+
     private void open(String id){
         var win=windows.remove(id);
         if(win==null){
             int offset=windows.size()%4*11;
-            int w=Math.min(id.equals("editor")?343:318,right-left-12);
-            int h=Math.min(id.equals("editor")?202:192,bottom-top-39);
-            win=new Window(id,(width-w)/2+offset,top+30+offset,w,h);
+            boolean dialog=id.equals("progress")||id.equals("result");
+            int w=Math.min(dialog?236:id.equals("editor")?343:318,right-left-12);
+            int h=Math.min(dialog?100:id.equals("editor")?202:192,bottom-top-39);
+            win=new Window(id,(width-w)/2+(dialog?0:offset),dialog?(height-h)/2:top+30+offset,w,h);
         }
         windows.put(id,win);
         clamp(win);
@@ -208,10 +210,12 @@ final class VantScreen extends Screen {
         if(!view.getBoolean("Admin"))drawDesktop(g);
         g.flush();
         int layer=0;
+        Window active=windows.isEmpty()?null:new ArrayList<>(windows.values()).getLast();
         for(var window:windows.values()){
             g.pose().pushPose();
             g.pose().translate(0,0,40+70*layer++);
-            drawWindow(g,window);
+            if(window==modal())g.fill(left+1,top+22,right-1,bottom-16,0x990B0705);
+            drawWindow(g,window,window==active);
             g.flush();
             g.pose().popPose();
         }
@@ -221,8 +225,7 @@ final class VantScreen extends Screen {
         g.hLine(left,right-1,bottom-16,BORDER);
         String bar=!status.isEmpty()&&Util.getMillis()-statusAt<6500?label(status)
                 :view.getBoolean("Admin")?label("admin_help"):label("desktop_help");
-        text(g,bar,left+6,bottom-11,DIM,right-left-70);
-        if(!view.getBoolean("Admin"))button(g,null,right-58,bottom-15,52,"HUD "+(hud?"ON":"OFF"),hud,()->hud=!hud);
+        text(g,bar,left+6,bottom-11,DIM,right-left-12);
         g.pose().popPose();
     }
 
@@ -267,8 +270,9 @@ final class VantScreen extends Screen {
             }
         }
         g.pose().popPose();
-        for(int i=0;i<APPS.length;i++)icon(g,APPS[i],label(APPS[i]),i,false);
-        for(int i=0;i<rows("Disks").size();i++)icon(g,"cd"+i,rows("Disks").getCompound(i).getString("Name"),4+i,true);
+        for(int i=0;i<APPS.length;i++)icon(g,APPS[i],label(APPS[i]),i);
+        var icons=rows("DiskIcons");
+        for(int i=0;i<icons.size();i++)icon(g,"cd"+i,icons.getCompound(i).getString("Name"),4+i);
     }
 
     private Point iconPos(String key,int index){
@@ -290,60 +294,79 @@ final class VantScreen extends Screen {
         return new Point(left+span*column+(span-72)/2,y);
     }
 
-    private void icon(GuiGraphics g,String key,String name,int index,boolean disc){
+    private void icon(GuiGraphics g,String key,String name,int index){
         Point point=iconPos(key,index);
         int x=point.x(),y=point.y();
         boolean hover=mx>=x&&mx<x+72&&my>=y&&my<y+41;
-        if(hover||key.equals(draggingIcon))g.fill(x,y,x+72,y+41,0x704D2818);
-        drawGlyph(g,key,x+27,y+1,disc?RED:GOLD);
+        if(hover||key.equals(draggingIcon)){
+            g.fill(x,y,x+72,y+41,0x8B462A17);
+            g.hLine(x+9,x+62,y+39,BORDER);
+        }
+        drawGlyph(g,key,x+28,y+1);
         var lines=font.split(net.minecraft.network.chat.Component.literal(name),70);
-        for(int i=0;i<Math.min(2,lines.size());i++)g.drawCenteredString(font,lines.get(i),x+36,y+21+i*9,PALE);
+        for(int i=0;i<Math.min(2,lines.size());i++)g.drawCenteredString(font,lines.get(i),x+36,y+21+i*9,GOLD);
         hits.add(new Hit(null,x,y,72,41,()->{
             draggingIcon=key;
             startX=mx;startY=my;dragX=mx-x;dragY=my-y;moved=false;
         }));
     }
 
-    private static void drawGlyph(GuiGraphics g,String key,int x,int y,int c){
-        if(key.equals("terrain")){
-            g.hLine(x,x+6,y+3,c);
-            g.hLine(x+6,x+17,y+6,c);
-            g.hLine(x,x+17,y+16,c);
-            g.vLine(x,y+3,y+16,c);
-            g.vLine(x+17,y+6,y+16,c);
-            g.hLine(x+4,x+13,y+10,c);
-        }else if(key.equals("depart")){
-            g.renderOutline(x,y+3,18,14,c);
-            g.hLine(x+4,x+12,y+10,c);
-            g.fill(x+11,y+7,x+12,y+14,c);
-            g.fill(x+12,y+8,x+13,y+13,c);
-            g.fill(x+13,y+9,x+14,y+12,c);
-        }else if(key.equals("shop")){
-            g.renderOutline(x+1,y+2,16,16,c);
-            g.fill(x+7,y+6,x+11,y+14,c);
-            g.fill(x+5,y+8,x+13,y+12,c);
-        }else{
-            g.hLine(x+5,x+12,y+2,c);
-            g.hLine(x+5,x+12,y+17,c);
-            g.vLine(x+2,y+5,y+14,c);
-            g.vLine(x+15,y+5,y+14,c);
-            g.fill(x+7,y+8,x+11,y+12,c);
-            g.fill(x+3,y+3,x+5,y+5,c);
-            g.fill(x+13,y+3,x+15,y+5,c);
-            g.fill(x+3,y+15,x+5,y+17,c);
-            g.fill(x+13,y+15,x+15,y+17,c);
+    private static final String[] DEPART_GLYPH={
+            "##############","#............#","#........#...#","#.........#..#","#..########..#",
+            "#.........#..#","#........#...#","#............#","##############"};
+    private static final String[] FOLDER_GLYPH={
+            ".######.......","##....########","#............#","#.###########.",
+            "##..........#.","#..........#..","#..........#..","############.."};
+    private static final String[] DRIVES_GLYPH={
+            ".############.","##..........##","#....####....#","#..######..#.#",
+            "#......#.....#","##############","#..#......##.#","##############"};
+    private static final String[] SHOP_GLYPH={
+            "..###....###..","..####..####..","...########...",".....####.....",
+            "...########...","..##.####.##..",".##..####..##.","##...####...##",".....####....."};
+    private static final String[] DISC_GLYPH={
+            "....######....","..##......##..",".#..#.......#.","#..#..##.....#","#.....##.....#",
+            "#........#...#",".#......#...#.","..##......##..","....######...."};
+
+    private static void drawGlyph(GuiGraphics g,String key,int x,int y){
+        String[] pixels=switch(key){
+            case "depart"->DEPART_GLYPH;
+            case "terrain"->FOLDER_GLYPH;
+            case "disks"->DRIVES_GLYPH;
+            case "shop"->SHOP_GLYPH;
+            default->DISC_GLYPH;
+        };
+        g.fill(x-2,y+2,x+18,y+18,0x80381509);
+        for(int row=0;row<pixels.length;row++){
+            for(int col=0;col<pixels[row].length();col++){
+                if(pixels[row].charAt(col)!='#')continue;
+                g.fill(x+col+1,y+row*2+2,x+col+2,y+row*2+4,0xFF824517);
+                g.fill(x+col,y+row*2+1,x+col+1,y+row*2+3,GOLD);
+            }
         }
     }
 
-    private void drawWindow(GuiGraphics g,Window win){
-        g.fill(win.x+4,win.y+5,win.x+win.w+4,win.y+win.h+5,0xA0000000);
-        g.fillGradient(win.x,win.y,win.x+win.w,win.y+win.h,0xFF372116,PANEL);
-        for(int y=win.y+21;y<win.y+win.h-1;y+=3)g.fill(win.x+1,y,win.x+win.w-1,y+1,0x12000000);
-        g.renderOutline(win.x,win.y,win.w,win.h,GOLD);
-        g.fill(win.x+1,win.y+1,win.x+win.w-1,win.y+19,TITLE);
-        g.hLine(win.x,win.x+win.w-1,win.y+19,BORDER);
-        button(g,win,win.x+4,win.y+2,17,"X",false,()->closeWindow(win));
-        text(g,label(win.id),win.x+27,win.y+6,GOLD,win.w-33);
+    private void drawWindow(GuiGraphics g,Window win,boolean active){
+        int x=win.x,y=win.y,w=win.w,h=win.h;
+        int trim=active?GOLD:BORDER;
+        g.fill(x+3,y+5,x+w+5,y+h+5,0xAA000000);
+        g.fillGradient(x+1,y+4,x+w-1,y+h-4,0xFF3C2415,PANEL);
+        g.fill(x+4,y+h-4,x+w-4,y+h-1,PANEL);
+        g.fillGradient(x+4,y+1,x+w-4,y+19,active?0xFF6D3D21:0xFF463023,0xFF311D10);
+        for(int row=y+23;row<y+h-4;row+=3)g.fill(x+2,row,x+w-2,row+1,0x1B000000);
+        g.hLine(x+4,x+w-5,y,trim);
+        g.hLine(x+4,x+w-5,y+h-1,trim);
+        g.vLine(x,y+4,y+h-4,trim);
+        g.vLine(x+w-1,y+4,y+h-4,trim);
+        for(int i=1;i<4;i++){
+            g.fill(x+i,y+4-i,x+i+1,y+5-i,trim);
+            g.fill(x+w-1-i,y+4-i,x+w-i,y+5-i,trim);
+            g.fill(x+i,y+h-5+i,x+i+1,y+h-4+i,trim);
+            g.fill(x+w-1-i,y+h-5+i,x+w-i,y+h-4+i,trim);
+        }
+        g.hLine(x+1,x+w-2,y+19,trim);
+        g.fill(x+7,y+6,x+9,y+13,trim);
+        text(g,label(win.id),x+14,y+6,active?PALE:DIM,w-49);
+        if(!win.id.equals("progress"))button(g,win,x+w-23,y+2,17,"X",false,()->closeWindow(win));
         g.enableScissor(win.x+1,win.y+20,win.x+win.w-1,win.y+win.h-1);
         switch(win.id){
             case "depart"->depart(g,win);
@@ -353,6 +376,8 @@ final class VantScreen extends Screen {
             case "shop"->shop(g,win);
             case "cart"->cart(g,win);
             case "editor"->editor(g,win);
+            case "progress"->progress(g,win);
+            case "result"->result(g,win);
             default->{}
         }
         g.disableScissor();
@@ -360,6 +385,13 @@ final class VantScreen extends Screen {
 
     private void closeWindow(Window win){
         if(win.id.equals("editor")){onClose();return;}
+        if(win.id.equals("disks")){
+            windows.remove("write");
+            view.putBoolean("ScanReady",false);
+            view.remove("Disks");
+            disk=-1;
+            send("forget",tag->{});
+        }
         windows.remove(win.id);
         clearInputFocus();
     }
@@ -411,11 +443,60 @@ final class VantScreen extends Screen {
         }
     }
 
+    private void progress(GuiGraphics g,Window win){
+        int x=win.x+12,y=win.y+28,w=win.w-24;
+        long remaining=Math.max(0,view.getLong("Remaining")-(Util.getMillis()-syncedAt)/50);
+        int duration=Math.max(1,view.getInt("Duration"));
+        int percent=Math.clamp((int)((duration-remaining)*100/duration),0,99);
+        String operation=view.getString("Operation");
+        String title=switch(operation){
+            case "scan"->label("scanning",view.getInt("ScanCount"));
+            case "eject"->label("ejecting",time(remaining));
+            default->label("writing",time(remaining));
+        };
+        text(g,title,x,y,GOLD,w);
+        String detail=operation.equals("scan")?label("scan_rate"):view.getString("PendingName");
+        text(g,detail,x,y+14,DIM,w);
+        g.fill(x,y+32,x+w,y+43,BLACK);
+        g.renderOutline(x,y+32,w,11,BORDER);
+        int cells=Math.max(1,(w-5)/6);
+        for(int n=0;n<cells;n++){
+            int sx=x+3+n*6;
+            g.fill(sx,y+34,sx+4,y+41,n*100<percent*cells?GOLD:0xFF51341F);
+        }
+        text(g,percent+"%   "+time(remaining),x,y+49,PALE,w);
+    }
+
+    private void result(GuiGraphics g,Window win){
+        int x=win.x+12,y=win.y+29,w=win.w-24;
+        String description=switch(result){
+            case "scanned"->label(resultCount==0?"scan_none":"scan_done",resultCount);
+            case "written"->label("write_done",resultName);
+            case "ejected"->label("eject_done",resultName);
+            default->label(result);
+        };
+        boolean success=result.equals("scanned")||result.equals("written")||result.equals("ejected");
+        text(g,label(success?"success":"failure"),x,y,success?GOLD:RED,w);
+        int lineY=y+15;
+        for(var line:font.split(net.minecraft.network.chat.Component.literal(description),w)){
+            if(lineY+8>=win.y+win.h-23)break;
+            g.drawString(font,line,x,lineY,PALE,false);
+            lineY+=10;
+        }
+        button(g,win,win.x+win.w-59,win.y+win.h-23,47,label("ok"),false,()->closeWindow(win));
+    }
+
     private void disks(GuiGraphics g,Window win){
         int x=win.x+9,y=win.y+26,w=win.w-18, list=Math.min(106,w/3), dx=x+list+8, dw=w-list-8;
         var drives=rows("Disks");
-        if(drives.isEmpty()){text(g,label("empty_disks"),x,y+4,DIM,w);return;}
-        int capacity=Math.max(1,(win.h-53)/16);
+        button(g,win,x,y,w,label("scan_disks"),false,()->send("scan",tag->{}));
+        if(!view.getBoolean("ScanReady")){
+            text(g,label("scan_required"),x,y+26,DIM,w);
+            return;
+        }
+        if(drives.isEmpty()){text(g,label("empty_disks"),x,y+26,DIM,w);return;}
+        y+=20;
+        int capacity=Math.max(1,(win.h-74)/16);
         page(g,win,drives.size(),capacity);
         for(int i=0;i<capacity&&i+win.page*capacity<drives.size();i++){
             int index=i+win.page*capacity;
@@ -424,17 +505,12 @@ final class VantScreen extends Screen {
         if(disk<0){text(g,label("pick_disk"),dx,y+4,DIM,dw);return;}
         var drive=drives.getCompound(disk);
         text(g,drive.getString("Name"),dx,y+3,GOLD,dw);
-        if(busy()){
-            long ticks=Math.max(1,view.getLong("Remaining")-(Util.getMillis()-syncedAt)/50);
-            text(g,label(view.getString("Operation").equals("write")?"writing":"ejecting",time(ticks)),dx,y+35,PALE,dw);
-            return;
-        }
         if(drive.getBoolean("Credit")){
             text(g,label("disk_value",drive.getInt("Value")),dx,y+21,PALE,dw);
-            var amount=input(g,win,"amount",dx,y+35,dw,label("amount"),5);
-            button(g,win,dx,y+55,dw,label("fund"),false,()->diskAction("fund",disk,number(amount),0));
-            var source=input(g,win,"source",dx,y+75,dw,label("from_disk"),2);
-            button(g,win,dx,y+95,dw,label("transfer"),false,()->diskAction("transfer",disk,number(amount),number(source)-1));
+            var amount=input(g,win,"amount",dx,y+29,dw,label("amount"),5);
+            button(g,win,dx,y+47,dw,label("fund"),false,()->diskAction("fund",disk,number(amount),0));
+            var source=input(g,win,"source",dx,y+65,dw,label("from_disk"),2);
+            button(g,win,dx,y+83,dw,label("transfer"),false,()->diskAction("transfer",disk,number(amount),number(source)-1));
         }else{
             text(g,label("disk_size",drive.getInt("Size"),Vant.MAX_SIZE),dx,y+22,DIM,dw);
             button(g,win,dx,y+40,dw,label("write"),false,()->{
@@ -660,6 +736,8 @@ final class VantScreen extends Screen {
         mx=(int)x;my=(int)y;
         Window win=null;
         for(var candidate:windows.values())if(candidate.at(x,y))win=candidate;
+        Window dialog=modal();
+        if(dialog!=null&&win!=dialog)return true;
         if(win!=null){
             windows.remove(win.id);windows.put(win.id,win);
         }
@@ -712,6 +790,7 @@ final class VantScreen extends Screen {
     @Override public boolean charTyped(char value,int modifiers){return focused!=null&&focused.charTyped(value,modifiers);}
     @Override public boolean keyPressed(int code,int scan,int modifiers){
         if(code==256){
+            if(windows.containsKey("progress"))return true;
             if(!windows.isEmpty()&&!view.getBoolean("Admin"))closeWindow(new ArrayList<>(windows.values()).getLast());
             else onClose();
             return true;

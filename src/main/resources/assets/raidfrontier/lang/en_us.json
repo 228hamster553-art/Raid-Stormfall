@@ -1567,5 +1567,19 @@
   "raidfrontier.ui.vant.product.laboratory": "Produces treatments for toxin symptoms.",
   "block.raidfrontier.vant": "VANT workstation",
   "item.raidfrontier.vant_data_cd": "CD data drive",
-  "item.raidfrontier.vant_credit_cd": "Credit CD drive"
+  "item.raidfrontier.vant_credit_cd": "Credit CD drive",
+  "raidfrontier.ui.vant.scan_disks": "Find discs",
+  "raidfrontier.ui.vant.scan_required": "Search for discs to see their contents",
+  "raidfrontier.ui.vant.scanning": "Scanning drives  [%s]",
+  "raidfrontier.ui.vant.scan_rate": "One second per disc",
+  "raidfrontier.ui.vant.progress": "Operation in progress",
+  "raidfrontier.ui.vant.result": "Operation result",
+  "raidfrontier.ui.vant.success": "Complete",
+  "raidfrontier.ui.vant.failure": "Failed",
+  "raidfrontier.ui.vant.scan_done": "Found %s discs. Select one to view its data.",
+  "raidfrontier.ui.vant.scan_none": "No discs found. Insert a disc and search again.",
+  "raidfrontier.ui.vant.write_done": "Imported the contents of %s. The disc was consumed.",
+  "raidfrontier.ui.vant.eject_done": "Returned %s to your inventory.",
+  "raidfrontier.ui.vant.scan_changed": "The drives changed during the search. Start a new search.",
+  "raidfrontier.ui.vant.ok": "OK"
 }
