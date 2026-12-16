@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="raidfrontier"
-version="0.17.22"
+version="0.17.23"
 displayName="Raid:Stormfall"
 description='''Raids, extraction elevators and personal bunkers.'''
 

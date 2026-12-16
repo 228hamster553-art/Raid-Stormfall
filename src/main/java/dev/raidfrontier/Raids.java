@@ -80,6 +80,14 @@ final class Raids {
     static void deploy(ServerPlayer player) { deploy(player, null); }
 
     static void deploy(ServerPlayer player, net.minecraft.nbt.CompoundTag destination) {
+        deploy(player,destination,false);
+    }
+
+    static void deployFromVant(ServerPlayer player, net.minecraft.nbt.CompoundTag destination) {
+        deploy(player,destination,true);
+    }
+
+    private static void deploy(ServerPlayer player, net.minecraft.nbt.CompoundTag destination,boolean vantAuthorized) {
         if (!player.serverLevel().dimension().equals(Bunkers.KEY) || player.isSpectator() || !player.isAlive()) return;
         if (WorldSnapshots.blocksRaid(player.server)) {
             tell(player, "raid.restoring");
@@ -115,7 +123,7 @@ final class Raids {
             RaidLanding site = RaidLanding.find(world, data);
             pos = site == null ? null : site.arrival();
         } else {
-            if (!RaidLocations.get(player.server).canAccess(player,destination)) {
+            if (!vantAuthorized&&!RaidLocations.get(player.server).canAccess(player,destination)) {
                 tell(player,"locations.no_access");
                 return;
             }

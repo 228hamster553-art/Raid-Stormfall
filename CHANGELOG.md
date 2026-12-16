@@ -1,3 +1,17 @@
+# Raid:Stormfall 0.17.23
+
+## English
+
+- VANT has a per-block desktop, files, passwords, credits, terrain data, and order queue. The first computer opened after updating imports the previous shared VANT data.
+- Added desktop settings, app context menus, folders, text files, a disc viewer, Paint, and Trash with confirmation.
+- Use /raidvant credits, /raidvant deliver, and /raidvant unlock while looking at a VANT block. Release notices now go to the two retained Discord destinations.
+
+## Русский
+
+- Рабочий стол, файлы, пароли, кредиты, данные местности и заказы теперь хранятся в конкретном блоке VANT. Первый открытый после обновления компьютер импортирует прежние общие данные VANT.
+- Добавлены настройки, меню приложений по ПКМ, папки, текстовые файлы, просмотр дисков, Пейнт и корзина с подтверждением.
+- Команды /raidvant credits, /raidvant deliver и /raidvant unlock работают по блоку VANT под прицелом. Уведомления о релизах отправляются в два оставшихся канала Discord.
+
 # Raid:Stormfall 0.17.22
 
 ## English
