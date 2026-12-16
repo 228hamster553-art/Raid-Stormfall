@@ -56,6 +56,7 @@ public final class RaidFrontier {
         BunkerSystems.register(bus);
         BunkerEconomy.register(bus);
         Vant.register(bus);
+        StormfallCreative.register(bus);
         DeathLocker.register(bus);
         bus.addListener(CraftQueue::network);
         bus.addListener(AdminPanel::network);

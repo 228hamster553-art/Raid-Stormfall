@@ -11,7 +11,9 @@
     "EclipseSkyColorMixin",
     "StormSkyMixin",
     "OverlayHudMixin",
-    "NeuropathyMouseMixin"
+    "NeuropathyMouseMixin",
+    "StormfallCreativeMixin",
+    "StormfallCreativeSlotMixin"
   ],
   "injectors": {
     "defaultRequire": 1

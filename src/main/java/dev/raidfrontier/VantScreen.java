@@ -34,21 +34,21 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid=RaidFrontier.ID,value=Dist.CLIENT)
 final class VantScreen extends Screen {
-    private int BLACK=0xFF100B08, PANEL=0xFF22160D, TITLE=0xFF3B2414,
-            GOLD=0xFFFFBD68, PALE=0xFFFFD798, DIM=0xFFB88A5C, BORDER=0xFF966132,
-            RED=0xFFFF6B50, RED_BG=0xFF4A2118;
+    private static final int BLACK=0xFF100B08,PANEL=0xFF22160D,TITLE=0xFF3B2414,
+            GOLD=0xFFFFBD68,PALE=0xFFFFD798,DIM=0xFFB88A5C,BORDER=0xFF966132,
+            RED=0xFFFF6B50,RED_BG=0xFF4A2118;
+    private static final int DESKTOP_W=640, DESKTOP_H=400;
     private static final ResourceLocation CRT=ResourceLocation.fromNamespaceAndPath(RaidFrontier.ID,"textures/gui/vant_crt.png");
     private static final int[] INKS={0xFF17131D,0xFFFAEFD9,0xFF9E98AB,0xFF4A414E,0xFFFF3F49,0xFFB32D53,
             0xFFFF923F,0xFFFFDB55,0xFFB5E34E,0xFF37A456,0xFF51E1AA,0xFF30BEDA,0xFF4381E2,0xFF2D398A,0xFF783FBE,0xFFFF80C8};
     private enum Tool { ERASER, BRUSH, PENCIL, SPRAY, PICKER }
     private static final String[] WORDMARK={
-            " __     __   ____    _   __   ______",
-            "/ /    / /  / __ \\  / | / /  /_  __/",
-            "\\ \\   / /  / /_/ / /  |/ /    / /",
-            " \\ \\_/ /  / __  / / /|  /    / /",
-            "  \\___/  /_/ /_/ /_/ |_/    /_/"
+            " __     __   ____    ____    ______",
+            "/ /    / /  / __ )  / __ \\  /_  __/",
+            "\\ \\   / /  / __  | / / / /   / /",
+            " \\ \\_/ /  / /_/ / / /_/ /   / /",
+            "  \\___/  /_____/  \\____/   /_/"
     };
-
     private static final String[] MODES={"location","groups","upgrades","credit"};
     private final Map<String,Window> windows=new LinkedHashMap<>();
     private final Map<String,Point> icons=new LinkedHashMap<>();
@@ -61,10 +61,13 @@ final class VantScreen extends Screen {
     private Tile draggingTile;
     private String folder, product="", selectedGroup="", selectedLocation="", status="";
     private AbstractWidget focused;
-    private Tile hoveredTile;
     private final List<TileTarget> tileTargets=new ArrayList<>();
     private int desktopPage;
-    private String inspected="", waitingApp="", activeTheme="";
+    private String inspected="", waitingApp="";
+    private float overlayScale=1f;
+    private int surfaceW,surfaceH;
+    private boolean fullDesktop;
+    private ResizeDrag resizeDrag;
     private Form dialog;
     private Menu context;
     private PaintStroke stroke;
@@ -94,12 +97,16 @@ final class VantScreen extends Screen {
     private record Menu(int x,int y,List<Entry> entries){}
     private record Form(String action,String title,Tile tile,String parent){}
     private record PaintStroke(Window window,int x,int y,int size){}
+    private record Bounds(int x,int y,int w,int h){}
+    private record ResizeDrag(Window window,int startX,int startY,int width,int height){}
 
     private static final class Window {
         final String id;
         final Map<String,EditBox> inputs=new LinkedHashMap<>();
-        int x,y,w,h,page,lastPixel=-1;
+        int x,y,w,h,page,lastPixel=-1,gridIndex;
         byte[] art;
+        VantWorkspace.Grid grid;
+        Bounds restore;
         MultiLineEditBox note;
         Window(String id,int x,int y,int w,int h){this.id=id;this.x=x;this.y=y;this.w=w;this.h=h;}
         boolean at(double px,double py){return px>=x&&px<x+w&&py>=y&&py<y+h;}
@@ -120,6 +127,7 @@ final class VantScreen extends Screen {
                 CreativeModeTab.ItemDisplayParameters parameters=new CreativeModeTab.ItemDisplayParameters(
                         client.level.enabledFeatures(),client.player.hasPermissions(2),client.level.registryAccess());
                 Vant.TAB.get().buildContents(parameters);
+                StormfallCreative.TAB.get().buildContents(parameters);
                 CreativeModeTabs.searchTab().buildContents(parameters);
             }
             return;
@@ -137,7 +145,6 @@ final class VantScreen extends Screen {
 
     private void update(CompoundTag state){
         view=state;
-        applyTheme(state.getString("Theme"));
         syncedAt=Util.getMillis();
         var message=state.getString("Status");
         if(!message.isEmpty()){status=message;statusAt=syncedAt;}
@@ -152,7 +159,17 @@ final class VantScreen extends Screen {
             windows.remove("workspace_form");
             if(width>0&&!app.equals("desktop"))openRaw(app);
         }
-        if(message.equals("password_saved"))windows.remove("workspace_form");
+        if(message.equals("password_saved")){
+            if(dialog!=null&&dialog.tile()!=null){
+                String app=dialog.tile().id();
+                if(state.getCompound("LockedApps").getBoolean(app)){
+                    windows.remove(app);
+                    removeAppWindows(app);
+                }
+            }
+            windows.remove("workspace_form");
+            clearInputFocus();
+        }
         if(status.equals("ordered")&&!message.isEmpty()){cart.clear();windows.remove("cart");}
         if(status.equals("created")&&!message.isEmpty()){
             adminProducts.clear();groups.clear();selectedGroup="";selectedLocation="";
@@ -160,14 +177,29 @@ final class VantScreen extends Screen {
     }
 
     @Override protected void init(){
-        int margin=Math.min(Math.max(4,width/10),Math.max(4,(width-320)/2));
-        left=margin;right=width-margin;
-        top=Math.min(Math.max(3,height/13),Math.max(3,(height-218)/2));bottom=height-top;
+        placeDesktop();
         if(view.getBoolean("Admin")&&windows.isEmpty())open("editor");
         if(view.getBoolean("Locked")&&windows.isEmpty())showLogin("desktop");
         windows.values().forEach(this::clamp);
         updateDialogs(view.getString("Status"));
     }
+    private void placeDesktop(){
+        overlayScale=Math.max(.15f,Math.min(width*.74f/DESKTOP_W,height*.85f/DESKTOP_H));
+        surfaceW=Math.round(width/overlayScale);
+        surfaceH=Math.round(height/overlayScale);
+        left=fullDesktop?0:(surfaceW-DESKTOP_W)/2;
+        right=fullDesktop?surfaceW:left+DESKTOP_W;
+        top=fullDesktop?0:(surfaceH-DESKTOP_H)/2;
+        bottom=fullDesktop?surfaceH:top+DESKTOP_H;
+    }
+
+    private void toggleDesktop(){
+        fullDesktop=!fullDesktop;
+        context=null;
+        placeDesktop();
+        windows.values().forEach(this::clamp);
+    }
+
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta){}
     @Override public void tick(){
@@ -228,10 +260,12 @@ final class VantScreen extends Screen {
     }
 
     private void open(String id){
-        if(VantWorkspace.APPS.contains(id)&&view.getCompound("LockedApps").getBoolean(id)){
+        if(VantWorkspace.APPS.contains(id)&&view.getCompound("Protected").getBoolean(id)&&!windows.containsKey(id)){
             showLogin(id);
             return;
         }
+        if(VantWorkspace.APPS.contains(id)&&!windows.containsKey(id))
+            send("open_app",tag->tag.putString("Id",id));
         openRaw(id);
     }
 
@@ -241,34 +275,51 @@ final class VantScreen extends Screen {
             int offset=windows.size()%4*11;
             boolean compact=id.equals("progress")||id.equals("result");
             boolean form=id.equals("workspace_form");
-            int w=Math.min(compact?236:form?264:id.equals("editor")?343:318,right-left-12);
-            int h=Math.min(compact?100:form?126:id.equals("editor")?202:192,bottom-top-39);
+            int w=Math.min(compact?240:form?280:id.equals("editor")?360:344,right-left-12);
+            int h=Math.min(compact?100:form?148:id.equals("editor")?206:200,bottom-top-39);
             int y=compact?top+24:top+30+offset;
-            win=new Window(id,(width-w)/2+(compact?0:offset),y,w,h);
+            win=new Window(id,(left+right-w)/2+(compact?0:offset),y,w,h);
         }
         windows.put(id,win);
         clamp(win);
     }
 
+    private boolean resizable(Window win){return !win.id.equals("progress")&&!win.id.equals("result")&&!win.id.equals("workspace_form");}
+
     private void clamp(Window win){
-        win.w=Math.min(win.w,right-left);
-        win.h=Math.min(win.h,bottom-top-38);
+        if(win.restore!=null){
+            win.x=left;win.y=top+22;win.w=right-left;win.h=bottom-top-38;
+            return;
+        }
+        win.w=Math.clamp(win.w,Math.min(260,right-left),right-left);
+        win.h=Math.clamp(win.h,Math.min(resizable(win)?164:90,bottom-top-38),bottom-top-38);
         win.x=Math.clamp(win.x,left,right-win.w);
         win.y=Math.clamp(win.y,top+22,bottom-16-win.h);
     }
 
+    private void maximize(Window win){
+        if(win.restore==null)win.restore=new Bounds(win.x,win.y,win.w,win.h);
+        else{
+            var b=win.restore;
+            win.restore=null;
+            win.x=b.x();win.y=b.y();win.w=b.w();win.h=b.h();
+        }
+        clamp(win);
+    }
+
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
-        mx=mouseX;my=mouseY;
+        mx=(int)(mouseX/overlayScale);my=(int)(mouseY/overlayScale);
         hits.clear();fields.clear();tileTargets.clear();
-        hoveredTile=null;
-        g.fill(0,0,width,height,BLACK);
+        g.pose().pushPose();
+        g.pose().scale(overlayScale,overlayScale,1);
         drawCrt(g);
         g.renderOutline(left,top,right-left,bottom-top,BORDER);
         g.fill(left+1,top+1,right-1,top+21,PANEL);
         g.hLine(left, right-1,top+21,BORDER);
         button(g,null,left+7,top+4,56,label("exit"),false,this::onClose);
         text(g,view.getBoolean("Admin")?label("editor"):label("credits",view.getInt("Credits")),left+73,top+7,PALE,right-left-155);
-        text(g,"VANT / 01",right-60,top+7,GOLD,60);
+        text(g,"VBOT",right-89,top+7,GOLD,52);
+        button(g,null,right-34,top+4,29,fullDesktop?"<>":"[ ]",false,this::toggleDesktop);
         if(!view.getBoolean("Admin")&&!view.getBoolean("Locked"))drawDesktop(g);
         if(view.getBoolean("Locked"))g.drawCenteredString(font,label("locked_desktop"),(left+right)/2,top+24,GOLD);
         g.flush();
@@ -298,18 +349,12 @@ final class VantScreen extends Screen {
             drawContext(g);
             g.pose().popPose();
         }
+        g.pose().popPose();
     }
 
     private void drawCrt(GuiGraphics g){
         int w=right-left,h=bottom-top;
-        switch(activeTheme){
-            case "red"->g.setColor(1f,.57f,.62f,1f);
-            case "green"->g.setColor(.39f,1f,.69f,1f);
-            case "blue"->g.setColor(.42f,.77f,1f,1f);
-            default->{}
-        }
         g.blit(CRT,left,top,w,h,0f,0f,256,256,256,256);
-        g.setColor(1f,1f,1f,1f);
         for(int y=top+1;y<bottom;y+=3)g.fill(left,y,right,y+1,0x14000000);
         long now=Util.getMillis();
         int sweep=top+(int)(now/29%h);
@@ -366,22 +411,28 @@ final class VantScreen extends Screen {
         }
     }
 
-    private int columns(){return Math.max(4,Math.min(9,(right-left)/73));}
+    private int iconWidth(){return switch(view.getInt("Density")){case 0->60;case 2->94;default->72;};}
+    private int iconHeight(){return switch(view.getInt("Density")){case 0->36;case 2->53;default->41;};}
+    private int columns(){return Math.max(1,Math.min(10,(right-left)/(iconWidth()+4)));}
     private Point iconPos(String key,int index){
+        int w=iconWidth(),h=iconHeight(),maxY=bottom-h-17;
         var stored=icons.get(key);
-        if(stored!=null)return new Point(Math.clamp(left+stored.x(),left+4,right-72),Math.clamp(top+stored.y(),top+22,bottom-54));
+        if(stored!=null)return new Point(Math.clamp(left+stored.x(),left+4,right-w),Math.clamp(top+stored.y(),top+22,maxY));
         int[] layout=view.getCompound("Layout").getIntArray(key);
-        if(layout.length==2)return new Point(left+Math.clamp(layout[0],4,right-left-72),
-                top+Math.clamp(layout[1],22,bottom-top-54));
+        if(layout.length==2)return new Point(left+Math.clamp(layout[0],4,right-left-w),
+                top+Math.clamp(layout[1],22,maxY-top));
         int col=index%columns(), row=index/columns(), span=(right-left)/columns();
-        int h=bottom-top, topRow=Math.min((int)(h*.59f),h-103);
-        return new Point(left+span*col+(span-72)/2,top+topRow+row*42);
+        int height=bottom-top, topRow=Math.min((int)(height*.59f),height-2*h-24);
+        return new Point(left+span*col+(span-w)/2,top+topRow+row*(h+2));
     }
 
     private List<Tile> tiles(String parent){
         List<Tile> result=new ArrayList<>();
-        if(parent.isEmpty())
+        if(parent.isEmpty()){
             for(String app:VantWorkspace.APPS)result.add(new Tile(app,"app",appName(app),""));
+            if(!view.getString("TerminalCode").isEmpty())
+                result.add(new Tile("terminal_info","system",label("terminal_info"),""));
+        }
         var nodes=view.getCompound("Nodes");
         for(String id:nodes.getAllKeys().stream().sorted().toList()){
             var row=nodes.getCompound(id);
@@ -403,16 +454,23 @@ final class VantScreen extends Screen {
     }
 
     private void icon(GuiGraphics g,Tile tile,Window win,int x,int y){
-        boolean hover=mx>=x&&mx<x+72&&my>=y&&my<y+41;
+        int w=iconWidth(),h=iconHeight();
+        boolean hover=mx>=x&&mx<x+w&&my>=y&&my<y+h;
         if(hover){
-            g.fill(x,y,x+72,y+41,0x8B462A17);
-            g.hLine(x+9,x+62,y+39,BORDER);
+            g.fill(x,y,x+w,y+h,0x8B462A17);
+            g.hLine(x+9,x+w-10,y+h-2,BORDER);
         }
         String glyph=tile.kind().equals("app")?tile.id():tile.kind();
-        drawGlyph(g,glyph,x+28,y+1);
-        var lines=font.split(Component.literal(tile.name()),70);
-        for(int i=0;i<Math.min(2,lines.size());i++)g.drawCenteredString(font,lines.get(i),x+36,y+21+i*9,GOLD);
-        tileTargets.add(new TileTarget(tile,win,x,y,72,41));
+        float size=switch(view.getInt("Density")){case 0->.82f;case 2->1.45f;default->1f;};
+        g.pose().pushPose();
+        g.pose().translate(x+w/2f-7*size,y+1,0);
+        g.pose().scale(size,size,1);
+        drawGlyph(g,glyph,0,0);
+        g.pose().popPose();
+        var lines=font.split(Component.literal(tile.name()),w-2);
+        for(int i=0;i<Math.min(2,lines.size());i++)
+            g.drawCenteredString(font,lines.get(i),x+w/2,y+Math.round(20*size)+i*9,GOLD);
+        tileTargets.add(new TileTarget(tile,win,x,y,w,h));
     }
 
     private static final String[] DEPART_GLYPH={
@@ -454,7 +512,7 @@ final class VantScreen extends Screen {
             case "paint","picture"->PAINT_GLYPH;
             case "trash"->TRASH_GLYPH;
             case "folder"->FOLDER_GLYPH;
-            case "note"->NOTE_GLYPH;
+            case "note","system"->NOTE_GLYPH;
             default->DISC_GLYPH;
         };
         g.fill(x-2,y+2,x+18,y+18,0x80381509);
@@ -477,10 +535,18 @@ final class VantScreen extends Screen {
         g.renderOutline(x,y,w,h,trim);
         g.hLine(x+1,x+w-2,y+19,trim);
         g.fill(x+7,y+6,x+9,y+13,trim);
-        text(g,windowTitle(win),x+14,y+6,active?PALE:DIM,w-49);
+        text(g,windowTitle(win),x+14,y+6,active?PALE:DIM,w-65);
         if(win.id.equals("progress"))button(g,win,x+w-23,y+2,17,"_",false,this::hideProgress);
         else button(g,win,x+w-23,y+2,17,"X",false,()->closeWindow(win));
-        g.enableScissor(win.x+1,win.y+20,win.x+win.w-1,win.y+win.h-1);
+        if(resizable(win)){
+            button(g,win,x+w-46,y+2,19,win.restore==null?"[ ]":"<>",false,()->maximize(win));
+            if(win.restore==null){
+                for(int i=0;i<3;i++)g.hLine(x+w-4-i*2,x+w-3,y+h-4-i*2,BORDER);
+                hits.add(new Hit(win,x+w-10,y+h-10,10,10,
+                        ()->resizeDrag=new ResizeDrag(win,mx,my,win.w,win.h)));
+            }
+        }
+        clip(g,win.x+1,win.y+20,win.x+win.w-1,win.y+win.h-1);
         switch(win.id){
             case "depart"->depart(g,win);
             case "terrain"->terrain(g,win);
@@ -496,6 +562,8 @@ final class VantScreen extends Screen {
             case "trash"->trash(g,win);
             case "workspace_form"->form(g,win);
             case "inspect"->inspect(g,win);
+            case "terminal_info"->terminalInfo(g,win);
+            case "journal"->journal(g,win);
             default->{
                 if(win.id.startsWith("file-"))openNode(g,win,win.id.substring(5),false);
                 else if(win.id.startsWith("draw-"))openNode(g,win,win.id.substring(5),true);
@@ -515,20 +583,30 @@ final class VantScreen extends Screen {
             send("forget",tag->{});
         }
         windows.remove(win.id);
+        if(VantWorkspace.APPS.contains(win.id)){
+            removeAppWindows(win.id);
+            closeAppAccess(win.id);
+        }else if(win.id.startsWith("draw-")&&!windows.containsKey("paint")&&windows.keySet().stream().noneMatch(key->key.startsWith("draw-"))){
+            closeAppAccess("paint");
+        }
         clearInputFocus();
     }
 
-    private void applyTheme(String theme){
-        if(!VantWorkspace.THEMES.contains(theme))theme="amber";
-        if(activeTheme.equals(theme))return;
-        activeTheme=theme;
-        int[] palette=switch(theme){
-            case "red"->new int[]{0xFF13090A,0xFF281011,0xFF42191B,0xFFFF766A,0xFFFFC5B0,0xFFCC8781,0xFF9D534F};
-            case "green"->new int[]{0xFF07100B,0xFF10251A,0xFF183C25,0xFF90E6A3,0xFFD1F5BB,0xFF90B597,0xFF458858};
-            case "blue"->new int[]{0xFF080D14,0xFF102138,0xFF1E3552,0xFF79C7FC,0xFFC9EDFF,0xFF8DAFC9,0xFF507AA0};
-            default->new int[]{0xFF100B08,0xFF22160D,0xFF3B2414,0xFFFFBD68,0xFFFFD798,0xFFB88A5C,0xFF966132};
-        };
-        BLACK=palette[0];PANEL=palette[1];TITLE=palette[2];GOLD=palette[3];PALE=palette[4];DIM=palette[5];BORDER=palette[6];
+    private void removeAppWindows(String app){
+        switch(app){
+            case "settings"->windows.remove("journal");
+            case "shop"->windows.remove("cart");
+            case "disks"->windows.remove("write");
+            case "paint"->windows.keySet().removeIf(key->key.startsWith("draw-"));
+            default->{}
+        }
+    }
+
+    private void closeAppAccess(String app){
+        if(view.getCompound("Protected").getBoolean(app)){
+            view.getCompound("LockedApps").putBoolean(app,true);
+            send("close_app",tag->tag.putString("Id",app));
+        }
     }
 
     private CompoundTag node(String id){return view.getCompound("Nodes").getCompound(id);}
@@ -541,24 +619,25 @@ final class VantScreen extends Screen {
     }
 
     private void drawWallpaper(GuiGraphics g){
-        byte[] art=node(view.getString("Wallpaper")).getByteArray("Pixels");
-        if(!VantWorkspace.validPixels(art))return;
-        int pixel=Math.max(2,Math.min((right-left-30)/16,(bottom-top-50)/16));
-        int size=pixel*16;
-        drawArt(g,art,(left+right-size)/2,(top+bottom-size)/2,pixel,false,0xA8);
+        var picture=node(view.getString("Wallpaper"));
+        var grid=VantWorkspace.Grid.read(picture);
+        byte[] art=picture.getByteArray("Pixels");
+        if(!VantWorkspace.validPixels(art,grid))return;
+        int pixel=Math.max(1,Math.min((right-left-30)/grid.width(),(bottom-top-50)/grid.height()));
+        drawArt(g,art,grid,(left+right-pixel*grid.width())/2,(top+bottom-pixel*grid.height())/2,pixel,false,0xA8);
     }
 
     private void desk(String action,Consumer<CompoundTag> fill){send("desktop_"+action,fill);}
 
     private void settings(GuiGraphics g,Window win){
         int x=win.x+10,y=win.y+26,w=win.w-20;
-        text(g,label("theme"),x,y,GOLD,w);
-        String[] themes={"amber","red","green","blue"};
-        int span=(w-9)/4;
-        for(int i=0;i<themes.length;i++){
-            String theme=themes[i];
-            button(g,win,x+i*(span+3),y+14,span,label(theme),theme.equals(activeTheme),
-                    ()->desk("theme",tag->tag.putString("Value",theme)));
+        text(g,label("density"),x,y,GOLD,w);
+        String[] scales={"density_small","density_normal","density_large"};
+        int span=(w-8)/3;
+        for(int i=0;i<scales.length;i++){
+            int density=i;
+            button(g,win,x+i*(span+4),y+14,span,label(scales[i]),view.getInt("Density")==i,
+                    ()->desk("density",tag->tag.putInt("Value",density)));
         }
         button(g,win,x,y+38,w,label("sort_icons"),false,()->{
             icons.clear();desktopPage=0;
@@ -566,8 +645,39 @@ final class VantScreen extends Screen {
         });
         button(g,win,x,y+58,w,label(view.getCompound("Protected").getBoolean("desktop")?"change_password":"set_desktop_password"),
                 false,()->passwordForm(new Tile("desktop","app",label("desktop_password"),"")));
+        button(g,win,x,y+78,w,label("journal"),false,()->openRaw("journal"));
         if(!view.getString("Wallpaper").isEmpty())
-            button(g,win,x,y+78,w,label("clear_wallpaper"),false,()->desk("wallpaper",tag->tag.putString("Id","")));
+            button(g,win,x,y+98,w,label("clear_wallpaper"),false,()->desk("wallpaper",tag->tag.putString("Id","")));
+    }
+
+    private void terminalInfo(GuiGraphics g,Window win){
+        int x=win.x+12,y=win.y+28,w=win.w-24;
+        var code=view.getString("TerminalCode");
+        text(g,label("terminal_code"),x,y,DIM,w);
+        text(g,code,x,y+16,GOLD,w);
+        wrap(g,label("terminal_info_body"),x,y+34,w,4,PALE);
+        button(g,win,x,win.y+win.h-23,w,label("copy_code"),false,()->{
+            minecraft.keyboardHandler.setClipboard(code);
+            announce("code_copied");
+        });
+    }
+
+    private void journal(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+27,w=win.w-20;
+        var entries=rows("Journal");
+        if(entries.isEmpty()){text(g,label("empty_journal"),x,y,DIM,w);return;}
+        int capacity=Math.max(1,(win.h-55)/15);
+        page(g,win,entries.size(),capacity);
+        for(int i=0;i<capacity&&i+win.page*capacity<entries.size();i++){
+            var entry=entries.getCompound(i+win.page*capacity);
+            long ago=Math.max(0,view.getLong("Now")-entry.getLong("Time"))/20;
+            String event=entry.getString("Action"), detail=entry.getString("Detail"),action=label("audit."+event);
+            if(event.equals("app_open")&&VantWorkspace.APPS.contains(detail))detail=appName(detail);
+            int yy=y+i*15;
+            if(i%2==0)g.fill(x,yy-2,x+w,yy+11,TITLE);
+            text(g,action+(detail.isBlank()?"":"  "+detail),x+4,yy,PALE,w-72);
+            text(g,label("journal_age",time(ago*20)),x+w-62,yy,DIM,60);
+        }
     }
 
     private void showLogin(String app){
@@ -594,6 +704,7 @@ final class VantScreen extends Screen {
     }
 
     private void askDelete(Tile tile){
+        if(tile.kind().equals("system")){announce("protected_file");return;}
         if(tile.kind().equals("app")){announce("cannot_delete_app");return;}
         if(view.getCompound("LockedApps").getBoolean("trash")){showLogin("trash");return;}
         showForm(new Form("delete",label("delete_title"),tile,tile.parent()));
@@ -625,6 +736,15 @@ final class VantScreen extends Screen {
                         ()->send("password",tag->{tag.putString("Id",form.tile().id());
                             tag.putString("Old",old.getValue());tag.putString("New",next.getValue());}));
             }
+            case "grid"->{
+                var drawing=windows.get("draw-"+form.tile().id());
+                if(drawing==null||drawing.grid==null)return;
+                gridButtons(g,win,x,y,w,VantWorkspace.GRIDS.indexOf(drawing.grid),index->{
+                    changeGrid(drawing,VantWorkspace.GRIDS.get(index));
+                    closeWindow(win);
+                });
+                wrap(g,label("grid_crop_hint"),x,y+45,w,2,DIM);
+            }
             case "properties"->{
                 text(g,form.tile().name(),x,y,GOLD,w);
                 wrap(g,label("description."+form.tile().id()),x,y+14,w,4,PALE);
@@ -646,12 +766,15 @@ final class VantScreen extends Screen {
                     win.inputs.put("name_init",field);
                 }
                 input(g,win,"file_name",x,y,w,label("file_name"),48);
+                if(form.action().equals("make_picture"))gridButtons(g,win,x,y+22,w,win.gridIndex,index->win.gridIndex=index);
                 button(g,win,x,win.y+win.h-23,w,label("save"),false,()->{
                     String name=VantWorkspace.cleanName(field.getValue());
                     if(name.isEmpty()){announce("bad_name");return;}
                     if(form.action().equals("rename"))desk("rename",tag->{tag.putString("Id",form.tile().id());tag.putString("Name",name);});
                     else desk("make",tag->{tag.putString("Name",name);tag.putString("Parent",form.parent());
-                        tag.putString("Kind",form.action().substring(5));});
+                        tag.putString("Kind",form.action().substring(5));
+                        var grid=VantWorkspace.GRIDS.get(win.gridIndex);
+                        tag.putInt("Width",grid.width());tag.putInt("Height",grid.height());});
                     closeWindow(win);
                 });
             }
@@ -690,7 +813,7 @@ final class VantScreen extends Screen {
     private void trash(GuiGraphics g,Window win){
         int x=win.x+10,y=win.y+28,w=win.w-20;
         wrap(g,label("trash_help"),x,y,w,4,PALE);
-        var candidates=tiles("").stream().filter(tile->!tile.kind().equals("app")).toList();
+        var candidates=tiles("").stream().filter(tile->!tile.kind().equals("app")&&!tile.kind().equals("system")).toList();
         int cap=Math.max(1,(win.h-94)/17);
         page(g,win,candidates.size(),cap);
         for(int i=0;i<cap&&i+win.page*cap<candidates.size();i++){
@@ -713,17 +836,38 @@ final class VantScreen extends Screen {
         var entries=tiles(id);
         int x=win.x+8,y=win.y+27,w=win.w-16;
         text(g,label(entries.isEmpty()?"empty_folder":"folder_count",entries.size()),x,y,DIM,w);
-        int columns=Math.max(1,w/75),rows=Math.max(1,(win.h-64)/43),capacity=columns*rows;
+        int columns=Math.max(1,w/(iconWidth()+3)),rows=Math.max(1,(win.h-64)/(iconHeight()+2)),capacity=columns*rows;
         page(g,win,entries.size(),capacity);
         for(int i=0;i<capacity&&i+win.page*capacity<entries.size();i++)
-            icon(g,entries.get(i+win.page*capacity),win,x+(i%columns)*75,y+14+(i/columns)*43);
+            icon(g,entries.get(i+win.page*capacity),win,x+(i%columns)*(iconWidth()+3),y+14+(i/columns)*(iconHeight()+2));
         button(g,win,x+w-105,win.y+win.h-22,105,label("new_file"),false,()->folderMenu(id,mx,my));
+    }
+
+    private void clip(GuiGraphics g,int x1,int y1,int x2,int y2){
+        g.enableScissor((int)Math.floor(x1*overlayScale),(int)Math.floor(y1*overlayScale),
+                (int)Math.ceil(x2*overlayScale),(int)Math.ceil(y2*overlayScale));
+    }
+
+    private final class NoteEditor extends MultiLineEditBox {
+        NoteEditor(int x,int y,int w,int h){super(VantScreen.this.font,x,y,w,h,t("note_hint"),t("note"));}
+
+        @Override public void renderWidget(GuiGraphics g,int mx,int my,float delta){
+            if(!visible)return;
+            renderBackground(g);
+            clip(g,getX()+1,getY()+1,getX()+getWidth()-1,getY()+getHeight()-1);
+            g.pose().pushPose();
+            g.pose().translate(0,-scrollAmount(),0);
+            renderContents(g,mx,my,delta);
+            g.pose().popPose();
+            g.disableScissor();
+            renderDecorations(g);
+        }
     }
 
     private void note(GuiGraphics g,Window win,String id,CompoundTag data){
         int x=win.x+9,y=win.y+26,w=win.w-18,h=win.h-54;
         if(win.note==null){
-            win.note=new MultiLineEditBox(font,x,y,w,h,t("note_hint"),t("note"));
+            win.note=new NoteEditor(x,y,w,h);
             win.note.setCharacterLimit(4000);
             win.note.setValue(data.getString("Text"));
         }
@@ -735,37 +879,59 @@ final class VantScreen extends Screen {
         }));
     }
 
+    private void gridButtons(GuiGraphics g,Window win,int x,int y,int w,int selected,java.util.function.IntConsumer choose){
+        int span=(w-8)/3;
+        for(int i=0;i<VantWorkspace.GRIDS.size();i++){
+            int index=i;
+            button(g,win,x+i%3*(span+4),y+i/3*20,span,VantWorkspace.GRIDS.get(i).label(),selected==i,()->choose.accept(index));
+        }
+    }
+
+    private void changeGrid(Window win,VantWorkspace.Grid grid){
+        if(grid.equals(win.grid))return;
+        byte[] result=VantWorkspace.blank(grid);
+        int width=Math.min(grid.width(),win.grid.width());
+        for(int y=0;y<Math.min(grid.height(),win.grid.height());y++)
+            System.arraycopy(win.art,y*win.grid.width(),result,y*grid.width(),width);
+        win.grid=grid;
+        win.art=result;
+    }
+
     private void picture(GuiGraphics g,Window win,String id,CompoundTag data,boolean editing){
         int x=win.x+10,y=win.y+28;
-        int pixel=Math.max(3,Math.min((win.w-127)/16,(win.h-57)/16));
-        int size=pixel*16;
         if(win.art==null){
+            win.grid=VantWorkspace.Grid.read(data);
             byte[] stored=data.getByteArray("Pixels");
-            win.art=VantWorkspace.validPixels(stored)?stored:VantWorkspace.blank();
+            win.art=VantWorkspace.validPixels(stored,win.grid)?stored:VantWorkspace.blank(win.grid);
         }
-        drawArt(g,win.art,x,y,pixel,true,255);
-        g.renderOutline(x-1,y-1,size+2,size+2,GOLD);
-        int sx=x+size+11,sw=win.x+win.w-sx-8;
+        int pixel=Math.max(1,Math.min((win.w-127)/win.grid.width(),(win.h-57)/win.grid.height()));
+        int canvasW=pixel*win.grid.width(),canvasH=pixel*win.grid.height();
+        drawArt(g,win.art,win.grid,x,y,pixel,true,255);
+        g.renderOutline(x-1,y-1,canvasW+2,canvasH+2,GOLD);
+        int sx=x+canvasW+11,sw=win.x+win.w-sx-8;
         if(editing){
-            hits.add(new Hit(win,x,y,size,size,()->{
+            hits.add(new Hit(win,x,y,canvasW,canvasH,()->{
                 stroke=new PaintStroke(win,x,y,pixel);
                 win.lastPixel=-1;
                 markPaint(mx,my);
             }));
-            int step=Math.max(9,Math.min(16,(sw-3)/8));
+            button(g,win,sx,y,sw,label("grid_size",win.grid.label()),false,()->
+                    showForm(new Form("grid",label("select_grid"),new Tile(id,"picture",data.getString("Name"),""),"")));
+            int step=Math.max(6,Math.min(16,(sw-3)/8));
             for(int i=0;i<INKS.length;i++){
-                int color=i,px=sx+(i%8)*step,py=y+(i/8)*16;
-                g.fill(px,py,px+step-2,py+13,INKS[i]);
-                g.renderOutline(px-1,py-1,step,15,ink==i?PALE:BORDER);
-                hits.add(new Hit(win,px,py,step-1,15,()->ink=color));
+                int color=i,px=sx+(i%8)*step,py=y+18+(i/8)*12;
+                g.fill(px,py,px+step-2,py+10,INKS[i]);
+                g.renderOutline(px-1,py-1,step,12,ink==i?PALE:BORDER);
+                hits.add(new Hit(win,px,py,step-1,11,()->ink=color));
             }
-            int top=y+35;
+            int top=y+44;
             for(var item:Tool.values()){
                 button(g,win,sx,top,sw,label(item.name().toLowerCase(java.util.Locale.ROOT)),tool==item,()->tool=item);
                 top+=15;
             }
-            button(g,win,x,win.y+win.h-23,Math.min(97,size),label("save"),false,()->desk("edit",tag->{
+            button(g,win,x,win.y+win.h-23,Math.min(97,canvasW),label("save"),false,()->desk("edit",tag->{
                 tag.putString("Id",id);tag.putByteArray("Pixels",win.art.clone());
+                tag.putInt("Width",win.grid.width());tag.putInt("Height",win.grid.height());
             }));
         }else{
             button(g,win,sx,y,sw,label("edit_picture"),false,()->{
@@ -776,14 +942,15 @@ final class VantScreen extends Screen {
         button(g,win,sx,win.y+win.h-23,sw,label("wallpaper"),false,()->desk("wallpaper",tag->tag.putString("Id",id)));
     }
 
-    private void drawArt(GuiGraphics g,byte[] pixels,int x,int y,int step,boolean checker,int alpha){
+    private void drawArt(GuiGraphics g,byte[] pixels,VantWorkspace.Grid grid,int x,int y,int step,boolean checker,int alpha){
+        int w=grid.width();
         for(int i=0;i<pixels.length;i++){
-            int px=x+(i%16)*step,py=y+(i/16)*step, index=pixels[i];
+            int px=x+(i%w)*step,py=y+(i/w)*step, index=pixels[i];
             if(index>=0){
                 int color=(INKS[index]&0xFFFFFF)|(alpha<<24);
                 g.fill(px,py,px+step,py+step,color);
             }else if(checker){
-                g.fill(px,py,px+step,py+step,((i%16+i/16)&1)==0?0xFF40373B:0xFF282329);
+                g.fill(px,py,px+step,py+step,((i%w+i/w)&1)==0?0xFF40373B:0xFF282329);
             }
         }
     }
@@ -792,8 +959,9 @@ final class VantScreen extends Screen {
         if(stroke==null)return;
         int col=(int)Math.floor((px-stroke.x())/stroke.size()),row=(int)Math.floor((py-stroke.y())/stroke.size());
         var win=stroke.window();
-        if(col<0||row<0||col>=16||row>=16){win.lastPixel=-1;return;}
-        int target=row*16+col;
+        int w=win.grid.width(),h=win.grid.height();
+        if(col<0||row<0||col>=w||row>=h){win.lastPixel=-1;return;}
+        int target=row*w+col;
         if(win.lastPixel==target)return;
         int previous=win.lastPixel;
         win.lastPixel=target;
@@ -801,23 +969,23 @@ final class VantScreen extends Screen {
             if(win.art[target]>=0)ink=win.art[target];
             return;
         }
-        int x0=previous<0?col:previous%16,y0=previous<0?row:previous/16;
+        int x0=previous<0?col:previous%w,y0=previous<0?row:previous/w;
         int length=Math.max(1,Math.max(Math.abs(col-x0),Math.abs(row-y0)));
         for(int n=0;n<=length;n++){
             int xx=Math.round(x0+(col-x0)*n/(float)length),yy=Math.round(y0+(row-y0)*n/(float)length);
             if(tool==Tool.SPRAY){
                 var rng=java.util.concurrent.ThreadLocalRandom.current();
-                for(int dot=0;dot<4;dot++)paintCell(win.art,xx+rng.nextInt(-2,3),yy+rng.nextInt(-2,3),ink);
+                for(int dot=0;dot<4;dot++)paintCell(win,xx+rng.nextInt(-2,3),yy+rng.nextInt(-2,3),ink);
             }else{
                 int radius=tool==Tool.PENCIL?0:1;
                 for(int dy=-radius;dy<=radius;dy++)for(int dx=-radius;dx<=radius;dx++)
-                    if(Math.abs(dx)+Math.abs(dy)<=radius)paintCell(win.art,xx+dx,yy+dy,tool==Tool.ERASER?-1:ink);
+                    if(Math.abs(dx)+Math.abs(dy)<=radius)paintCell(win,xx+dx,yy+dy,tool==Tool.ERASER?-1:ink);
             }
         }
     }
 
-    private static void paintCell(byte[] art,int x,int y,int color){
-        if(x>=0&&y>=0&&x<16&&y<16)art[y*16+x]=(byte)color;
+    private static void paintCell(Window win,int x,int y,int color){
+        if(x>=0&&y>=0&&x<win.grid.width()&&y<win.grid.height())win.art[y*win.grid.width()+x]=(byte)color;
     }
 
     private void inspect(GuiGraphics g,Window win){
@@ -844,6 +1012,7 @@ final class VantScreen extends Screen {
 
     private void launch(Tile tile){
         if(tile.kind().equals("app"))open(tile.id());
+        else if(tile.kind().equals("system"))openRaw("terminal_info");
         else if(tile.kind().equals("disc")){
             inspected=tile.id();
             send("inspect",tag->tag.putString("Id",inspected));
@@ -860,6 +1029,10 @@ final class VantScreen extends Screen {
     private void tileMenu(Tile tile,int x,int y){
         var entries=new ArrayList<Entry>();
         entries.add(new Entry(label("open_file"),()->launch(tile)));
+        if(tile.kind().equals("system")){
+            screenMenu(x,y,entries);
+            return;
+        }
         if(!tile.kind().equals("disc"))
             entries.add(new Entry(label("rename"),()->showForm(new Form("rename",label("rename"),tile,tile.parent()))));
         if(tile.kind().equals("app")){
@@ -893,7 +1066,7 @@ final class VantScreen extends Screen {
     }
 
     private void move(Tile tile,String parent){
-        if(tile.kind().equals("app")||tile.parent().equals(parent))return;
+        if(tile.kind().equals("app")||tile.kind().equals("system")||tile.parent().equals(parent))return;
         Consumer<CompoundTag> fill=tag->{tag.putString("Id",tile.id());tag.putString("Parent",parent);};
         if(tile.kind().equals("disc"))send("move_cd",fill);
         else desk("relocate",fill);
@@ -1264,6 +1437,7 @@ final class VantScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(double x,double y,int button){
+        x/=overlayScale;y/=overlayScale;
         mx=(int)x;my=(int)y;
         if(context!=null){
             Menu menu=context;
@@ -1303,7 +1477,7 @@ final class VantScreen extends Screen {
             startX=mx;startY=my;dragX=mx-tile.x();dragY=my-tile.y();moved=false;
             return true;
         }
-        if(win!=null&&y<win.y+20){
+        if(win!=null&&win.restore==null&&y<win.y+20){
             draggingWindow=win;
             dragX=(int)x-win.x;dragY=(int)y-win.y;
         }
@@ -1312,6 +1486,17 @@ final class VantScreen extends Screen {
 
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
         if(button!=0)return false;
+        x/=overlayScale;y/=overlayScale;dx/=overlayScale;dy/=overlayScale;
+        if(resizeDrag!=null){
+            var resize=resizeDrag;
+            var win=resize.window();
+            int minWidth=win.id.startsWith("draw-")?282:260;
+            win.w=Math.clamp(resize.width()+(int)x-resize.startX(),minWidth,Math.max(minWidth,right-win.x));
+            int minHeight=win.id.startsWith("draw-")?176:164;
+            win.h=Math.clamp(resize.height()+(int)y-resize.startY(),minHeight,Math.max(minHeight,bottom-16-win.y));
+            clamp(win);
+            return true;
+        }
         if(stroke!=null){markPaint(x,y);return true;}
         if(draggingWindow!=null){
             draggingWindow.x=(int)x-dragX;draggingWindow.y=(int)y-dragY;
@@ -1320,8 +1505,8 @@ final class VantScreen extends Screen {
         if(draggingTile!=null){
             if(Math.abs(x-startX)+Math.abs(y-startY)>=4)moved=true;
             if(moved&&draggingTile.parent().isEmpty()){
-                icons.put(draggingTile.layout(),new Point(Math.clamp((int)x-dragX-left,4,right-left-72),
-                        Math.clamp((int)y-dragY-top,22,bottom-top-54)));
+                icons.put(draggingTile.layout(),new Point(Math.clamp((int)x-dragX-left,4,right-left-iconWidth()),
+                        Math.clamp((int)y-dragY-top,22,bottom-top-iconHeight()-17)));
             }
             return true;
         }
@@ -1330,7 +1515,9 @@ final class VantScreen extends Screen {
 
     @Override public boolean mouseReleased(double x,double y,int button){
         if(button!=0)return false;
+        x/=overlayScale;y/=overlayScale;
         draggingWindow=null;
+        resizeDrag=null;
         if(stroke!=null){
             stroke.window().lastPixel=-1;stroke=null;return true;
         }
@@ -1367,11 +1554,12 @@ final class VantScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
-        return focused!=null&&focused.mouseScrolled(x,y,horizontal,vertical);
+        return focused!=null&&focused.mouseScrolled(x/overlayScale,y/overlayScale,horizontal,vertical);
     }
 
     @Override public boolean charTyped(char value,int modifiers){return focused!=null&&focused.charTyped(value,modifiers);}
     @Override public boolean keyPressed(int code,int scan,int modifiers){
+        if(code==299){toggleDesktop();return true;}
         if(code==256){
             if(context!=null){context=null;return true;}
             if(!windows.isEmpty()&&!view.getBoolean("Admin")){

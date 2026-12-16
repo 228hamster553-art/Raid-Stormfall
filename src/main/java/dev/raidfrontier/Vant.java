@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -78,6 +79,8 @@ final class Vant extends SavedData {
     private static final Factory<Vant> FACTORY=new Factory<>(Vant::new,Vant::load,null);
     private final Map<UUID,Viewer> viewers=new HashMap<>();
     private final CompoundTag catalog=new CompoundTag();
+    private final CompoundTag terminalCodes=new CompoundTag();
+    private static final String CODE_ALPHABET="23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private record Viewer(long token,ServerLevel level,BlockPos pos,boolean admin,Discovery discovery,VantWorkspace.Session security){}
     private static final class Discovery {
         int revision=-1, startingRevision, duration, count;
@@ -99,10 +102,12 @@ final class Vant extends SavedData {
     private static Vant load(CompoundTag tag,HolderLookup.Provider access){
         var result=new Vant();
         result.catalog.merge(tag.getCompound("Catalog"));
+        result.terminalCodes.merge(tag.getCompound("TerminalCodes"));
         return result;
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider access){
         tag.put("Catalog",catalog.copy());
+        tag.put("TerminalCodes",terminalCodes.copy());
         return tag;
     }
 
@@ -125,6 +130,41 @@ final class Vant extends SavedData {
         get(player.server).sendCatalog(player);
     }
     static void logout(ServerPlayer player){get(player.server).viewers.remove(player.getUUID());}
+    static void creativeDiscs(Consumer<ItemStack> output){
+        for(Tag item:clientCatalog)output.accept(disk((CompoundTag)item));
+    }
+
+    private String terminalCode(Machine machine){
+        String address=machine.getLevel().dimension().location()+":"+machine.getBlockPos().asLong();
+        String code=machine.terminalCode;
+        if(!code.isEmpty()&&(!terminalCodes.contains(code)||terminalCodes.getString(code).equals(address))){
+            if(!terminalCodes.contains(code)){
+                terminalCodes.putString(code,address);
+                setDirty();
+            }
+            return code;
+        }
+        var random=java.util.concurrent.ThreadLocalRandom.current();
+        do {
+            StringBuilder generated=new StringBuilder("UESC-");
+            for(int index=0;index<6;index++){
+                if(index==3)generated.append('-');
+                generated.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
+            }
+            code=generated.toString();
+        }while(terminalCodes.contains(code));
+        machine.terminalCode=code;
+        machine.setChanged();
+        terminalCodes.putString(code,address);
+        setDirty();
+        return code;
+    }
+
+    private static void log(ServerPlayer player,Machine machine,String event,String detail){
+        VantWorkspace.log(workspace(machine),now(player),event,detail);
+        machine.setChanged();
+    }
+
     private void sendCatalog(ServerPlayer player){
         var tag=new CompoundTag();
         tag.put("Catalog",list(catalog));
@@ -206,7 +246,7 @@ final class Vant extends SavedData {
                     machine.disks.add(inserted);
                     machine.revision++;
                     if(!player.isCreative())stack.shrink(1);
-                    machine.setChanged();
+                    log(player,machine,"insert",inserted.getHoverName().getString());
                     notice(player,"inserted");
                 }
             }
@@ -230,6 +270,7 @@ final class Vant extends SavedData {
 
     static final class Machine extends BlockEntity {
         private UUID owner;
+        private String terminalCode="";
         private final CompoundTag desktop=new CompoundTag();
         private final List<ItemStack> disks=new ArrayList<>();
         private long ready;
@@ -248,6 +289,7 @@ final class Vant extends SavedData {
             for(ItemStack item:disks)contents.add(item.save(access));
             tag.put("Disks",contents);
             tag.put("Desktop",desktop.copy());
+            if(!terminalCode.isEmpty())tag.putString("TerminalCode",terminalCode);
             tag.putLong("Ready",ready);
             tag.putInt("Duration",duration);
             tag.putInt("Slot",pendingSlot);
@@ -259,6 +301,7 @@ final class Vant extends SavedData {
             disks.clear();
             for(String key:List.copyOf(desktop.getAllKeys()))desktop.remove(key);
             desktop.merge(tag.getCompound("Desktop"));
+            terminalCode=tag.getString("TerminalCode");
             for(Tag raw:tag.getList("Disks",Tag.TAG_COMPOUND))
                 ItemStack.parse(access,raw).filter(Vant::isDisc).ifPresent(stack->{
                     if(mount(stack).isEmpty())assignMount(stack);
@@ -391,6 +434,7 @@ final class Vant extends SavedData {
             if(scan.startingRevision!=machine.revision)return "scan_changed";
             scan.revision=machine.revision;
             scan.count=machine.disks.size();
+            log(player,machine,"scan",Integer.toString(scan.count));
             return "scanned";
         }
         if(machine.ready<=0||machine.ready>now(player))return "";
@@ -405,6 +449,7 @@ final class Vant extends SavedData {
             forgetMount(machine,stack);
             player.getInventory().placeItemBackInInventory(machine.disks.remove(slot));
             updateScanAfterRemoval(machine,scan);
+            log(player,machine,"eject",scan.completedName);
             return "ejected";
         }
         var id=data(stack).getString("Id");
@@ -423,7 +468,7 @@ final class Vant extends SavedData {
         forgetMount(machine,stack);
         machine.disks.remove(slot);
         updateScanAfterRemoval(machine,scan);
-        dirty(player);
+        log(player,machine,"write",scan.completedName);
         return "written";
     }
 
@@ -472,7 +517,7 @@ final class Vant extends SavedData {
         delivery.putLong("Due",Math.min(seconds,900)*20L+now(player));
         deliveries.add(delivery);
         account.put("Deliveries",deliveries);
-        machine.setChanged();
+        log(player,machine,"order",Integer.toString(cost));
         return "ordered";
     }
     static int deliveryExtra(int price){return Math.max(0,Math.min(720,(price-500)/35));}
@@ -492,7 +537,7 @@ final class Vant extends SavedData {
             deliveries.remove(i);
             changed=true;
         }
-        if(changed){dirty(player);machine.setChanged();notice(player,"delivered");}
+        if(changed){dirty(player);log(player,machine,"delivery","");notice(player,"delivered");}
     }
 
     static void tick(MinecraftServer server){
@@ -542,6 +587,8 @@ final class Vant extends SavedData {
                 PacketDistributor.sendToPlayer(player,new View(response));
                 return;
             }
+            response.putString("TerminalCode",terminalCode(machine));
+            response.putLong("Now",now(player));
             var windows=machine.desktop;
             var scan=viewer.discovery();
             if(opening&&machine.ready>0&&machine.ready<=now(player))response.putString("Status",finish(player,machine,scan));
@@ -622,31 +669,47 @@ final class Vant extends SavedData {
         if(action.equals("unlock")){
             String app=request.getString("Id");
             if(!security.open(workspace)&&!app.equals("desktop"))return;
-            send(player,viewer,false,security.verify(workspace,app,request.getString("Password"),now(player)));
+            String result=security.verify(workspace,app,request.getString("Password"),now(player));
+            if(result.equals("unlocked")&&VantWorkspace.APPS.contains(app))log(player,machine,"app_open",app);
+            send(player,viewer,false,result);
             return;
         }
         if(!security.open(workspace)){send(player,viewer,false,"password_required");return;}
+        if(action.equals("open_app")){
+            String app=request.getString("Id");
+            if(VantWorkspace.APPS.contains(app)&&security.allowed(workspace,app))log(player,machine,"app_open",app);
+            return;
+        }
+        if(action.equals("close_app")){
+            security.apps.remove(request.getString("Id"));
+            send(player,viewer,false,"");
+            return;
+        }
         var scan=viewer.discovery();
         if(action.equals("password")){
             String result=security.setPassword(workspace,request.getString("Id"),request.getString("Old"),
                     request.getString("New"),now(player));
-            if(result.equals("password_saved"))machine.setChanged();
+            if(result.equals("password_saved")){
+                log(player,machine,"password","");
+            }
             send(player,viewer,false,result);
             return;
         }
         if(action.startsWith("desktop_")){
             String operation=action.substring(8);
-            if((operation.equals("theme")||operation.equals("sort"))&&!security.allowed(workspace,"settings")
+            if((operation.equals("density")||operation.equals("sort"))&&!security.allowed(workspace,"settings")
                     ||operation.equals("delete")&&!security.allowed(workspace,"trash")
-                    ||operation.equals("edit")&&VantWorkspace.node(workspace,request.getString("Id")).getString("Kind").equals("picture")
-                        &&!security.allowed(workspace,"paint")){
+                    ||((operation.equals("edit")&&VantWorkspace.node(workspace,request.getString("Id")).getString("Kind").equals("picture"))
+                        ||(operation.equals("make")&&request.getString("Kind").equals("picture")))&&!security.allowed(workspace,"paint")){
                 send(player,viewer,false,"password_required");
                 return;
             }
             var edit=request.copy();
             edit.putString("Action",operation);
+            String name=edit.getString("Name");
+            if(name.isBlank())name=VantWorkspace.node(workspace,edit.getString("Id")).getString("Name");
             String outcome=VantWorkspace.apply(machine.desktop,workspace,edit);
-            if(outcome.equals("desktop_saved"))machine.setChanged();
+            if(outcome.equals("desktop_saved"))log(player,machine,operation,name);
             send(player,viewer,false,outcome);
             return;
         }
@@ -662,7 +725,7 @@ final class Vant extends SavedData {
                         if(VantWorkspace.folder(workspace,parent)){
                             var mounts=branch(workspace,"DiskFolders");
                             if(parent.isEmpty())mounts.remove(id);else mounts.putString(id,parent);
-                            machine.setChanged();
+                            log(player,machine,"relocate",item.getHoverName().getString());
                             message="desktop_saved";
                         }
                     }
@@ -674,7 +737,7 @@ final class Vant extends SavedData {
                             forgetMount(machine,item);
                             machine.disks.remove(item);
                             updateScanAfterRemoval(machine,scan);
-                            machine.setChanged();
+                            log(player,machine,"erase",item.getHoverName().getString());
                             player.getInventory().placeItemBackInInventory(empty);
                             message="blank_returned";
                         }
@@ -696,7 +759,7 @@ final class Vant extends SavedData {
         if(action.equals("layout")){
             String id=request.getString("Icon");
             int[] position=request.getIntArray("Position");
-            if((VantWorkspace.APPS.contains(id)||id.matches("(file|mount)-[0-9a-f-]{36}"))&&position.length==2
+            if((VantWorkspace.APPS.contains(id)||id.equals("terminal_info")||id.matches("(file|mount)-[0-9a-f-]{36}"))&&position.length==2
                     &&position[0]>=0&&position[1]>=0&&position[0]<=8192&&position[1]<=8192){
                 branch(machine.desktop,"Layout").putIntArray(id,position);
                 machine.setChanged();
@@ -715,6 +778,7 @@ final class Vant extends SavedData {
             scan.duration=scan.count*20;
             if(scan.duration==0){
                 scan.revision=machine.revision;
+                log(player,machine,"scan","0");
                 send(player,viewer,false,"scanned");
             }else{
                 scan.ready=now(player)+scan.duration;
@@ -740,7 +804,10 @@ final class Vant extends SavedData {
                 machine.ready=now(player)+machine.duration;
                 machine.setChanged();
             }
-            case "fund","transfer"->status=moveCredits(player,machine,stack,request,action.equals("transfer"));
+            case "fund","transfer"->{
+                status=moveCredits(player,machine,stack,request,action.equals("transfer"));
+                if(status.equals("transferred"))log(player,machine,"transfer",Integer.toString(request.getInt("Value")));
+            }
             case "order"->status=order(player,machine,request.getList("Products",Tag.TAG_STRING));
             case "depart"->{
                 var locations=RaidLocations.get(player.server);
@@ -794,7 +861,7 @@ final class Vant extends SavedData {
                             if(machine==null)return 0;
                             migrate(player,machine);
                             machine.desktop.putInt("Credits",IntegerArgumentType.getInteger(c,"amount"));
-                            machine.setChanged();
+                            log(player,machine,"credits",Integer.toString(machine.desktop.getInt("Credits")));
                             return 1;
                         })))
                 .then(Commands.literal("unlock").executes(c->resetPasswords(c.getSource().getPlayerOrException())))

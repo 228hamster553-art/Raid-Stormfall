@@ -1,3 +1,17 @@
+# Raid:Stormfall 0.17.24
+
+## English
+
+- Renamed the computer VBOT. Its amber desktop now keeps a consistent proportion across GUI Scale settings. App windows resize, maximize and restore. F10 toggles fullscreen desktop.
+- Protected apps ask for their password again after closing. Settings now offer icon density and a per-block activity log. A read-only system file shows the block's permanent UESC code.
+- Paint supports 16×16, 32×32, 64×64, 16×8, 32×16 and 64×32 canvases. The new Raid:Stormfall creative tab lists all mod items in six sections.
+
+## Русский
+
+- Компьютер переименован в VBOT. Размер янтарного рабочего стола больше не зависит от масштаба GUI. Окна можно менять в размере, разворачивать и восстанавливать. F10 переключает полноэкранный режим.
+- Защищённые приложения снова запрашивают пароль после закрытия. В настройках появились плотность иконок и журнал блока. Неудаляемый системный файл содержит постоянный код UESC.
+- В Пейнте доступны сетки 16×16, 32×32, 64×64, 16×8, 32×16 и 64×32. В новой вкладке креатива Raid:Stormfall все предметы мода разложены по шести отсекам.
+
 # Raid:Stormfall 0.17.23
 
 ## English

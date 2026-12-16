@@ -11,12 +11,23 @@ import java.util.UUID;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 final class VantWorkspace {
     static final List<String> APPS=List.of("depart","terrain","disks","shop","settings","paint","trash");
-    static final int GRID=16, CELL_COUNT=GRID*GRID, MAX_NODES=48;
-    static final Set<String> THEMES=Set.of("amber","red","green","blue");
+    static final int GRID=16, MAX_NODES=48, LOG_CAPACITY=32;
+    static final List<Grid> GRIDS=List.of(new Grid(16,16),new Grid(32,32),new Grid(64,64),
+            new Grid(16,8),new Grid(32,16),new Grid(64,32));
+
+    record Grid(int width,int height){
+        int cells(){return width*height;}
+        String label(){return width+"×"+height;}
+        static Grid read(CompoundTag row){
+            var grid=new Grid(row.getInt("Width"),row.getInt("Height"));
+            return GRIDS.contains(grid)?grid:GRIDS.getFirst();
+        }
+    }
 
     private static final SecureRandom RANDOM=new SecureRandom();
     private static final String SYSTEM="desktop";
@@ -75,7 +86,7 @@ final class VantWorkspace {
                 keys.put(app,value);
             }
             if(app.equals(SYSTEM))desktop=true;
-            else apps.add(app);
+            else apps.remove(app);
             failures=0;
             return "password_saved";
         }
@@ -111,7 +122,8 @@ final class VantWorkspace {
         if(!security.open(workspace)){out.putBoolean("Locked",true);return;}
         out.put("Nodes",workspace.getCompound("Nodes").copy());
         out.put("Aliases",workspace.getCompound("Aliases").copy());
-        out.putString("Theme",workspace.getString("Theme"));
+        out.putInt("Density",workspace.contains("Density")?Math.clamp(workspace.getInt("Density"),0,2):1);
+        if(security.allowed(workspace,"settings"))out.put("Journal",workspace.getList("Journal",Tag.TAG_COMPOUND).copy());
         out.putBoolean("Sorted",workspace.getBoolean("Sorted"));
         out.putString("Wallpaper",workspace.getString("Wallpaper"));
         out.put("DiskFolders",workspace.getCompound("DiskFolders").copy());
@@ -126,10 +138,11 @@ final class VantWorkspace {
         var nodes=branch(workspace,"Nodes");
         var node=nodes.getCompound(id);
         switch(action){
-            case "theme"->{
-                String theme=request.getString("Value");
-                if(!THEMES.contains(theme))return "bad_name";
-                workspace.putString("Theme",theme);
+            case "density"->{
+                int density=request.getInt("Value");
+                if(density<0||density>2)return "bad_name";
+                workspace.putInt("Density",density);
+                workspace.remove("Theme");
             }
             case "sort"->{
                 profile.remove("Layout");
@@ -149,7 +162,11 @@ final class VantWorkspace {
                     return "bad_name";
                 var item=new CompoundTag();
                 item.putString("Name",name);item.putString("Kind",kind);item.putString("Parent",parent);
-                if(kind.equals("picture"))item.putByteArray("Pixels",blank());
+                if(kind.equals("picture")){
+                    var grid=Grid.read(request);
+                    item.putInt("Width",grid.width());item.putInt("Height",grid.height());
+                    item.putByteArray("Pixels",blank(grid));
+                }
                 nodes.put(UUID.randomUUID().toString(),item);
             }
             case "edit"->{
@@ -159,7 +176,9 @@ final class VantWorkspace {
                     node.putString("Text",text);
                 }else if(node.getString("Kind").equals("picture")){
                     byte[] pixels=request.getByteArray("Pixels");
-                    if(!validPixels(pixels))return "desktop_missing";
+                    var grid=request.contains("Width")?Grid.read(request):Grid.read(node);
+                    if(!validPixels(pixels,grid))return "desktop_missing";
+                    node.putInt("Width",grid.width());node.putInt("Height",grid.height());
                     node.putByteArray("Pixels",pixels);
                 }else return "desktop_missing";
             }
@@ -201,14 +220,25 @@ final class VantWorkspace {
         return name.isBlank()||name.length()>48||name.chars().anyMatch(Character::isISOControl)?"":name;
     }
 
-    static byte[] blank(){
-        byte[] pixels=new byte[CELL_COUNT];
+    static void log(CompoundTag workspace,long time,String action,String detail){
+        var journal=workspace.getList("Journal",Tag.TAG_COMPOUND);
+        var row=new CompoundTag();
+        row.putLong("Time",time);
+        row.putString("Action",action);
+        if(!detail.isBlank())row.putString("Detail",detail.substring(0,Math.min(96,detail.length())));
+        journal.addFirst(row);
+        while(journal.size()>LOG_CAPACITY)journal.removeLast();
+        workspace.put("Journal",journal);
+    }
+
+    static byte[] blank(Grid grid){
+        byte[] pixels=new byte[grid.cells()];
         java.util.Arrays.fill(pixels,(byte)-1);
         return pixels;
     }
 
-    static boolean validPixels(byte[] pixels){
-        if(pixels.length!=CELL_COUNT)return false;
+    static boolean validPixels(byte[] pixels,Grid grid){
+        if(pixels.length!=grid.cells())return false;
         for(byte pixel:pixels)if(pixel< -1||pixel>15)return false;
         return true;
     }
