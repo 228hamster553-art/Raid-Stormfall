@@ -15,7 +15,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 final class VantWorkspace {
-    static final List<String> APPS=List.of("depart","terrain","disks","shop","settings","paint","trash");
+    static final List<String> APPS=List.of("depart","connect","terrain","disks","shop","settings","paint","music","trash","bunker");
     static final int GRID=16, MAX_NODES=48, LOG_CAPACITY=32;
     static final List<Grid> GRIDS=List.of(new Grid(16,16),new Grid(32,32),new Grid(64,64),
             new Grid(16,8),new Grid(32,16),new Grid(64,32));
@@ -122,7 +122,6 @@ final class VantWorkspace {
         if(!security.open(workspace)){out.putBoolean("Locked",true);return;}
         out.put("Nodes",workspace.getCompound("Nodes").copy());
         out.put("Aliases",workspace.getCompound("Aliases").copy());
-        out.putInt("Density",workspace.contains("Density")?Math.clamp(workspace.getInt("Density"),0,2):1);
         if(security.allowed(workspace,"settings"))out.put("Journal",workspace.getList("Journal",Tag.TAG_COMPOUND).copy());
         out.putBoolean("Sorted",workspace.getBoolean("Sorted"));
         out.putString("Wallpaper",workspace.getString("Wallpaper"));
@@ -138,12 +137,6 @@ final class VantWorkspace {
         var nodes=branch(workspace,"Nodes");
         var node=nodes.getCompound(id);
         switch(action){
-            case "density"->{
-                int density=request.getInt("Value");
-                if(density<0||density>2)return "bad_name";
-                workspace.putInt("Density",density);
-                workspace.remove("Theme");
-            }
             case "sort"->{
                 profile.remove("Layout");
                 workspace.putBoolean("Sorted",true);
@@ -152,7 +145,12 @@ final class VantWorkspace {
                 String name=cleanName(request.getString("Name"));
                 if(name.isEmpty())return "bad_name";
                 if(APPS.contains(id))branch(workspace,"Aliases").putString(id,name);
-                else if(!node.isEmpty())node.putString("Name",name);
+                else if(!node.isEmpty()){
+                    String extension=node.getString("Extension");
+                    if(!extension.isEmpty()&&!name.toUpperCase(java.util.Locale.ROOT).endsWith(extension))name+=extension;
+                    if(name.length()>48)return "bad_name";
+                    node.putString("Name",name);
+                }
                 else return "desktop_missing";
             }
             case "make"->{

@@ -44,7 +44,7 @@ final class Toxins {
         long deadline = clock ? RaidState.get(player.server).deadline : 0;
         int remaining = deadline > 0 ? (int) Math.max(0, (deadline - player.server.overworld().getGameTime() + 19) / 20) : -1;
         int toxin = clock && profile.hasSensor(player, FlashDrive.Sensor.TOXINS) ? value : -1;
-        int temperature = clock && profile.hasSensor(player, FlashDrive.Sensor.THERMOMETER) ? BunkerHeat.temperature(player) : NO_TEMPERATURE;
+        int temperature = NO_TEMPERATURE;
         int darkness = value < 7500 ? 0 : 28 + 122 * (Math.min(value, OVERDOSE) - 7500) / 2500;
         PacketDistributor.sendToPlayer(player, new Reading(darkness, clock, remaining, toxin, temperature));
     }

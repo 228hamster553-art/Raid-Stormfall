@@ -117,7 +117,7 @@ public final class PdaScreen extends Screen {
 
     @SubscribeEvent
     public static void inventoryButton(ScreenEvent.Init.Post event) {
-        if (!(event.getScreen() instanceof InventoryScreen inventory)) return;
+        if(!LegacyAccess.PDA_ENABLED||!(event.getScreen() instanceof InventoryScreen inventory))return;
         int x = Math.min(inventory.width - 41, inventory.getGuiLeft() + inventory.getXSize() - 47);
         int y = Math.max(0, inventory.getGuiTop() - 19);
         event.addListener(new FieldButton(x, y, 39, 16, UiText.text("pda"), FieldButton.AMBER, false, () -> beginOpening(inventory)));
@@ -129,7 +129,7 @@ public final class PdaScreen extends Screen {
 
     static void returnFromSlots() {
         var client = Minecraft.getInstance();
-        if (client.player == null || interferenceActive()) return;
+        if (!LegacyAccess.PDA_ENABLED || client.player == null || interferenceActive()) return;
         var screen = new PdaScreen(null);
         screen.page = Page.SETTINGS;
         client.setScreen(screen);
@@ -157,7 +157,7 @@ public final class PdaScreen extends Screen {
 
     private static void beginOpening(Screen parent, Page page) {
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || !client.player.isAlive() || client.getConnection() == null) return;
+        if (!LegacyAccess.PDA_ENABLED || client.player == null || !client.player.isAlive() || client.getConnection() == null) return;
         if (interferenceActive()) {
             HudNoticeClient.post(UiText.component("operations.emp_blocked"));
             return;
@@ -172,6 +172,7 @@ public final class PdaScreen extends Screen {
 
     @SubscribeEvent
     public static void openFromKey(ClientTickEvent.Post event) {
+        if(!LegacyAccess.PDA_ENABLED)return;
         Minecraft client = Minecraft.getInstance();
         while (PdaKeys.OPEN.consumeClick()) {
             if (client.screen == null || client.screen instanceof InventoryScreen) beginOpening(client.screen);

@@ -1,6 +1,5 @@
 package dev.raidfrontier;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.Arrays;
 import net.minecraft.commands.Commands;
@@ -52,18 +51,6 @@ final class MedicalCommands {
                     ServerPlayer target=EntityArgument.getPlayer(c,"player");
                     ToxinIllness.force(target,effect);
                     c.getSource().sendSuccess(()->UiText.component("medical.effect_ok",target.getDisplayName(),UiText.component("illness."+key)),false);
-                    return 1;
-                }))));
-        root.then(Commands.literal("lab").then(Commands.argument("recipe",StringArgumentType.word()).suggests((c,b)->
-                SharedSuggestionProvider.suggest(Arrays.stream(Laboratory.Recipe.values()).map(Laboratory.Recipe::id),b))
-                .then(Commands.argument("stage",IntegerArgumentType.integer(1,3)).executes(c->{
-                    var id=StringArgumentType.getString(c,"recipe");
-                    var recipe=Arrays.stream(Laboratory.Recipe.values()).filter(r->r.id().equals(id)).findFirst().orElse(null);
-                    int stage=IntegerArgumentType.getInteger(c,"stage")-1;
-                    if(recipe==null||stage>=recipe.sequence.length){
-                        c.getSource().sendFailure(UiText.component("medical.invalid_recipe"));return 0;
-                    }
-                    Laboratory.practice(c.getSource().getPlayerOrException(),recipe,stage);
                     return 1;
                 }))));
         event.getDispatcher().register(root);

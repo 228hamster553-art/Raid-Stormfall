@@ -18,6 +18,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.DyeItem;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -38,15 +46,14 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 final class Veot {
     static final List<String> APPS=List.of("veot_send","veot_connect","veot_public","veot_settings");
-    static final int HOLD_TICKS=15*20, VIEW_DISTANCE=7, MAX_ZONE_OFFSET=64;
-    static final int[] LIMITS={24,24,16};
+    static final int VIEW_DISTANCE=7, MAX_ZONE_OFFSET=64;
     private static final int[] DEFAULT_ZONE={-2,0,-2,2,2,2};
     private static final DeferredRegister.Blocks BLOCKS=DeferredRegister.createBlocks(RaidFrontier.ID);
     private static final DeferredRegister.Items ITEMS=DeferredRegister.createItems(RaidFrontier.ID);
     private static final DeferredRegister<BlockEntityType<?>> ENTITIES=DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE,RaidFrontier.ID);
     static final net.neoforged.neoforge.registries.DeferredBlock<Lift> BLOCK=BLOCKS.register("veot",Lift::new);
     static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> ITEM=ITEMS.registerSimpleBlockItem(BLOCK);
-    private static final net.neoforged.neoforge.registries.DeferredHolder<BlockEntityType<?>,BlockEntityType<Unit>> ENTITY=
+    static final net.neoforged.neoforge.registries.DeferredHolder<BlockEntityType<?>,BlockEntityType<Unit>> ENTITY=
             ENTITIES.register("veot",()->BlockEntityType.Builder.of(Unit::new,BLOCK.get()).build(null));
 
     private record Viewer(long token,Unit unit){}
@@ -61,20 +68,182 @@ final class Veot {
     }
 
     static final class Lift extends Block implements EntityBlock {
-        Lift(){super(BlockBehaviour.Properties.of().strength(3).sound(SoundType.METAL));}
+        Lift(){
+            super(BlockBehaviour.Properties.of().strength(-1f,3600000f).sound(SoundType.METAL));
+            registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.NORTH).setValue(Vant.Computer.SKIN,0));
+        }
+
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){
+            builder.add(BlockStateProperties.HORIZONTAL_FACING,Vant.Computer.SKIN);
+        }
+
+        @Override public BlockState getStateForPlacement(BlockPlaceContext context){
+            return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING,context.getHorizontalDirection().getOpposite());
+        }
+
+        @Override public net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state,
+                net.minecraft.world.level.BlockGetter level,BlockPos pos,net.minecraft.world.phys.shapes.CollisionContext context){
+            var facing=state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            var body=switch(facing){
+                case EAST->box(0,0,0,13.1,16,16);
+                case SOUTH->box(0,0,0,16,16,13.1);
+                case WEST->box(2.9,0,0,16,16,16);
+                default->box(0,0,2.9,16,16,16);
+            };
+            var keyboard=switch(facing){
+                case EAST->box(13,1,5,15.5,5.6,13);
+                case SOUTH->box(3,1,13,11,5.6,15.5);
+                case WEST->box(.5,1,3,3,5.6,11);
+                default->box(5,1,.5,13,5.6,3);
+            };
+            return net.minecraft.world.phys.shapes.Shapes.or(body,keyboard);
+        }
+
+        @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player user,InteractionHand hand,BlockHitResult hit){
+            if(!(stack.getItem() instanceof DyeItem dye))return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Unit unit){
+                var color=dye.getDyeColor();
+                int skin=color==DyeColor.CYAN?1:color==DyeColor.ORANGE?2:0;
+                unit.tint=skin==0&&color!=DyeColor.BLACK?color.getTextureDiffuseColor():0xffffff;
+                level.setBlock(pos,state.setValue(Vant.Computer.SKIN,skin),Block.UPDATE_ALL);
+                unit.refresh();
+                if(!player.isCreative())stack.shrink(1);
+            }
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new Unit(pos,state);}
         @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level,BlockState state,BlockEntityType<T> type){
-            return level.isClientSide||type!=ENTITY.get()?null:(world,pos,block,value)->{
-                if(world.getGameTime()%5==0)((Unit)value).advance();
-            };
+            if(type!=ENTITY.get())return null;
+            if(level.isClientSide)return (world,pos,block,value)->VbotFanAudio.tick((Unit)value);
+            return (world,pos,block,value)->((Unit)value).tickTerminal();
         }
         @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player user,BlockHitResult hit){
-            if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Unit unit)open(player,unit);
+            var front=state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            var side=front.getClockWise();
+            var point=hit.getLocation().subtract(net.minecraft.world.phys.Vec3.atCenterOf(pos));
+            double x=8+16*(point.x*side.getStepX()+point.z*side.getStepZ());
+            double y=8+16*point.y;
+            double z=8-16*(point.x*front.getStepX()+point.z*front.getStepZ());
+            if(z>3.04)return InteractionResult.PASS;
+            boolean toggle=x>=1.9&&x<=4.1&&y>=2.9&&y<=5.1;
+            boolean keyboard=x>=4.9&&x<=13.1&&y>=.95&&y<=5.7;
+            if(!toggle&&!keyboard)return InteractionResult.PASS;
+            if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Unit unit){
+                if(toggle){
+                    if(unit.operator!=null&&!unit.operator.equals(player.getUUID())||TerminalKeyboard.reserved(unit)){
+                        HudNotices.send(player,UiText.component("vant.terminal_busy"));return InteractionResult.FAIL;
+                    }
+                    unit.setPower(!unit.powered);
+                    VbotSounds.play(player.serverLevel(),pos,VbotSounds.CLICK.get(),VbotSounds.CLICK_VOLUME);
+                }
+                else if(!unit.powered)HudNotices.send(player,UiText.component("vant.powered_off"));
+                else if(unit.operator!=null||TerminalKeyboard.reserved(unit)||TerminalKeyboard.active(player))HudNotices.send(player,UiText.component("vant.terminal_busy"));
+                else if(TerminalKeyboard.begin(player,unit,()->open(player,unit)))unit.touch();
+                else HudNotices.send(player,UiText.component("vant.keyboard_blocked"));
+            }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
     }
 
-    static final class Unit extends BlockEntity {
+    static final class Unit extends BlockEntity implements VantMonitor {
+        boolean powered=true;
+        int tint=0xffffff;
+        private long idleUntil,nextFrame,audioPowerOn=-1;
+        private UUID operator;
+        private byte[] monitorFrame=new byte[0];
+        private CompoundTag layout=new CompoundTag(),passive=new CompoundTag();
+        @Override public boolean powered(){return powered;}
+        @Override public long audioPowerOn(){return audioPowerOn;}
+        @Override public int tint(){return tint;}
+        @Override public byte[] frame(){return monitorFrame;}
+        @Override public CompoundTag standby(){return passive;}
+
+        private void touch(){idleUntil=now()+Vant.Machine.IDLE_TICKS;setChanged();}
+
+        private void setPower(boolean active){
+            powered=active;
+            audioPowerOn=active&&level!=null?level.getGameTime():-1;
+            if(active)touch();
+            else{
+                idleUntil=0;
+                clearRoute();
+                if(operator!=null){
+                    var player=world().getServer().getPlayerList().getPlayer(operator);
+                    if(player!=null){
+                        var viewer=viewers(player).get(operator);
+                        if(viewer!=null&&viewer.unit()==this)close(player,viewer);
+                    }
+                    operator=null;
+                }
+                monitorFrame=new byte[0];
+            }
+            refresh();
+        }
+
+        private void tickTerminal(){
+            if(!powered)return;
+            if(operator!=null){
+                var player=world().getServer().getPlayerList().getPlayer(operator);
+                var viewer=player==null?null:viewers(player).get(operator);
+                if(viewer==null||viewer.unit()!=this){operator=null;monitorFrame=new byte[0];refresh();}
+                else if(!canUse(player,this))close(player,viewer);
+            }
+            if(idleUntil==0)touch();
+            else if(now()>=idleUntil&&readyAt==0){setPower(false);return;}
+            if(now()%5==0)advance();
+            if(now()%20==0&&readyAt>0)refresh();
+        }
+
+        private void refresh(){
+            setChanged();
+            var state=getBlockState();
+            if(level!=null)level.sendBlockUpdated(worldPosition,state,state,Block.UPDATE_CLIENTS);
+        }
+
+        private CompoundTag displayState(){
+            var out=new CompoundTag();
+            out.putBoolean("Veot",true);
+            out.putString("Name",name);
+            out.putString("Code",code);
+            out.putString("Pinned",pinned);
+            out.putString("Public",publicNotes);
+            out.putBoolean("Calibrated",calibrated);
+            out.putBoolean("Called",readyAt>0);out.putBoolean("Arrived",arrived);
+            if(level instanceof ServerLevel){
+                out.putLong("WaitTicks",Math.max(0,readyAt-now()));
+                out.putLong("AcceptTicks",arrived?Math.max(0,expiresAt-now()):0);
+                out.putBoolean("Broken",broken());
+            }
+            var visible=layout.copy();
+            visible.getList("Windows",Tag.TAG_COMPOUND).removeIf(raw->Set.of("veot_settings","veot_codes","veot_log").contains(((CompoundTag)raw).getString("Id")));
+            out.put("WindowLayout",visible);
+            return out;
+        }
+
+        @Override public CompoundTag getUpdateTag(HolderLookup.Provider access){
+            var tag=new CompoundTag();
+            tag.putBoolean("Powered",powered);tag.putInt("Tint",tint);
+            tag.putLong("AudioPowerOn",audioPowerOn);
+            tag.putByteArray("Monitor",monitorFrame);
+            tag.put("PassiveDesktop",level instanceof ServerLevel?displayState():passive);
+            return tag;
+        }
+
+        @Override public void handleUpdateTag(CompoundTag tag,HolderLookup.Provider access){
+            powered=tag.getBoolean("Powered");tint=tag.getInt("Tint");
+            audioPowerOn=tag.contains("AudioPowerOn")?tag.getLong("AudioPowerOn"):-1;
+            monitorFrame=tag.getByteArray("Monitor");passive=tag.getCompound("PassiveDesktop");
+        }
+
+        @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket(){
+            return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+        }
+
+        @Override public void onDataPacket(net.minecraft.network.Connection connection,
+                net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket packet,HolderLookup.Provider access){
+            handleUpdateTag(packet.getTag(),access);
+        }
+
         private final CompoundTag journal=new CompoundTag();
         private int waitSeconds=60, acceptSeconds=30, breakSeconds;
         private int[] zone=DEFAULT_ZONE.clone();
@@ -140,11 +309,6 @@ final class Veot {
                     Math.max(a.getX(),b.getX())+1,Math.max(a.getY(),b.getY())+1,Math.max(a.getZ(),b.getZ())+1);
         }
 
-        private int[] signal(){
-            var random=new java.util.Random(seed);
-            return new int[]{3+random.nextInt(18),random.nextInt(LIMITS[1]),2+random.nextInt(13)};
-        }
-
         String setCode(String proposed,ServerPlayer player){
             if(readyAt>0)return "veot_busy";
             proposed=proposed.strip().toUpperCase(Locale.ROOT);
@@ -161,15 +325,8 @@ final class Veot {
         String tune(int[] values){
             if(code.isEmpty())return "veot_need_code";
             if(readyAt>0||calibrationAt>0||calibrated)return "veot_busy";
-            if(values.length!=LIMITS.length)return "veot_retry";
-            int[] goal=signal();
-            for(int i=0;i<values.length;i++){
-                if(values[i]<0||values[i]>=LIMITS[i])return "veot_retry";
-                int distance=Math.abs(values[i]-goal[i]);
-                if(i==1)distance=Math.min(distance,LIMITS[i]-distance);
-                if(distance>1)return "veot_retry";
-            }
-            calibrationAt=now()+HOLD_TICKS;
+            if(!UesSignal.matches(seed,values))return "veot_retry";
+            calibrationAt=now()+UesSignal.HOLD_TICKS;
             setChanged();
             return "";
         }
@@ -246,6 +403,8 @@ final class Veot {
 
         @Override protected void saveAdditional(CompoundTag tag,HolderLookup.Provider access){
             super.saveAdditional(tag,access);
+            tag.putBoolean("Powered",powered);tag.putInt("Tint",tint);tag.putLong("IdleUntil",idleUntil);
+            tag.put("WindowLayout",layout.copy());
             tag.putInt("Wait",waitSeconds);tag.putInt("Accept",acceptSeconds);tag.putInt("Failure",breakSeconds);
             tag.putIntArray("Zone",zone);
             tag.putString("Name",name);tag.putString("Code",code);
@@ -259,6 +418,9 @@ final class Veot {
 
         @Override protected void loadAdditional(CompoundTag tag,HolderLookup.Provider access){
             super.loadAdditional(tag,access);
+            powered=!tag.contains("Powered")||tag.getBoolean("Powered");
+            tint=tag.contains("Tint")?tag.getInt("Tint"):0xffffff;
+            idleUntil=tag.getLong("IdleUntil");layout=tag.getCompound("WindowLayout");
             waitSeconds=tag.contains("Wait")?Math.clamp(tag.getInt("Wait"),1,3600):60;
             acceptSeconds=tag.contains("Accept")?Math.clamp(tag.getInt("Accept"),1,600):30;
             breakSeconds=Math.clamp(tag.getInt("Failure"),0,14400);
@@ -277,12 +439,15 @@ final class Veot {
     }
 
     private static boolean canUse(ServerPlayer player,Unit unit){
-        return !unit.isRemoved()&&unit.getLevel()==player.serverLevel()&&player.isAlive()&&!player.isSpectator()
+        return unit.powered&&!unit.isRemoved()&&unit.getLevel()==player.serverLevel()&&player.isAlive()&&!player.isSpectator()
                 &&!Knockout.down(player)&&unit.getBlockPos().closerToCenterThan(player.position(),VIEW_DISTANCE);
     }
 
     private static void open(ServerPlayer player,Unit unit){
-        if(!canUse(player,unit))return;
+        if(!canUse(player,unit)||unit.operator!=null){TerminalKeyboard.stop(player,unit);return;}
+        logout(player);
+        unit.operator=player.getUUID();
+        unit.touch();
         unit.advance();
         var viewer=new Viewer(player.getRandom().nextLong(),unit);
         viewers(player).put(player.getUUID(),viewer);
@@ -290,18 +455,30 @@ final class Veot {
         send(player,viewer,true,"");
     }
 
-    static void logout(ServerPlayer player){viewers(player).remove(player.getUUID());}
+    static void logout(ServerPlayer player){
+        var viewer=viewers(player).remove(player.getUUID());
+        if(viewer!=null&&player.getUUID().equals(viewer.unit().operator)){
+            var unit=viewer.unit();
+            TerminalKeyboard.stop(player,unit);
+            unit.operator=null;
+            unit.monitorFrame=new byte[0];
+            unit.refresh();
+        }
+    }
 
     private static void send(ServerPlayer player,Viewer viewer,boolean opening,String status){
         var response=new CompoundTag();
         var unit=viewer.unit();
         long now=unit.now();
         response.putBoolean("Veot",true);response.putBoolean("Open",opening);
+        response.putLong("TerminalPos",unit.getBlockPos().asLong());
+        response.put("WindowLayout",unit.layout.copy());
+        response.putString("DesktopId",Vant.desktopId(unit.world(),unit.getBlockPos(),"ve"));
         response.putLong("Token",viewer.token());response.putString("Status",status);
         response.putString("Name",unit.name);response.putString("Code",unit.code);
         response.putBoolean("Broken",unit.broken());response.putBoolean("Calibrated",unit.calibrated);
         response.putLong("Calibration",Math.max(0,unit.calibrationAt-now));
-        response.putIntArray("Signal",unit.code.isEmpty()?new int[0]:unit.signal());
+        response.putIntArray("Signal",unit.code.isEmpty()?new int[0]:UesSignal.target(unit.seed));
         response.putBoolean("Called",unit.readyAt>0);response.putBoolean("Arrived",unit.arrived);
         response.putLong("WaitTicks",Math.max(0,unit.readyAt-now));
         response.putLong("AcceptTicks",unit.arrived?Math.max(0,unit.expiresAt-now):0);
@@ -323,13 +500,35 @@ final class Veot {
         var viewer=viewers(player).get(player.getUUID());
         if(viewer==null||viewer.token()!=request.getLong("Token"))return false;
         String action=request.getString("Action");
-        if(action.equals("close")){logout(player);return true;}
         Unit unit=viewer.unit();
+        if(action.equals("close")||action.equals("windows")){
+            if(canUse(player,unit)&&request.contains("WindowLayout",Tag.TAG_COMPOUND)){
+                var layout=VbotDesktopState.validate(request.getCompound("WindowLayout"),new CompoundTag(),true);
+                if(!layout.equals(unit.layout)){unit.layout=layout;unit.refresh();}
+            }
+            if(action.equals("close"))logout(player);
+            return true;
+        }
         if(!canUse(player,unit)){
             close(player,viewer);
             return true;
         }
+        if(action.equals("monitor")){
+            byte[] frame=request.getByteArray("Frame");
+            if(VbotMonitorFrame.valid(frame)&&unit.now()>=unit.nextFrame){
+                unit.monitorFrame=frame;unit.nextFrame=unit.now()+8;unit.refresh();
+            }
+            return true;
+        }
+        if(!action.equals("sync"))unit.touch();
+        if(action.equals("key_tap")){
+            if(TerminalKeyboard.press(player,unit))
+                VbotSounds.play(player.serverLevel(),unit.getBlockPos(),VbotSounds.CLICK.get(),VbotSounds.CLICK_VOLUME);
+            return true;
+        }
+        if(action.equals("activity"))return true;
         unit.advance();
+        if(!action.equals("sync"))unit.refresh();
         boolean transport=Set.of("veot_code","veot_tune","veot_call","veot_transfer").contains(action);
         String status="";
         if(transport&&unit.broken())status="veot_broken";

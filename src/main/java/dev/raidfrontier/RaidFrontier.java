@@ -56,6 +56,8 @@ public final class RaidFrontier {
         BunkerSystems.register(bus);
         BunkerEconomy.register(bus);
         Vant.register(bus);
+        EnergyStorage.register(bus);
+        PhysicalRecycler.register(bus);
         Veot.register(bus);
         StormfallCreative.register(bus);
         DeathLocker.register(bus);
@@ -71,6 +73,7 @@ public final class RaidFrontier {
         LocationsMenu.register(bus);
         PdaSlotsMenu.register(bus);
         bus.addListener(Pda::register);
+        bus.addListener(FieldTerminal::network);
         bus.addListener(LocalChat::network);
         bus.addListener(RaidSignals::network);
         bus.addListener(Satellites::network);
@@ -90,6 +93,24 @@ public final class RaidFrontier {
         container.registerConfig(ModConfig.Type.SERVER, RaidSettings.SPEC);
         bus.addListener(RaidFrontier::addCreativeItems);
         NeoForge.EVENT_BUS.addListener(RaidFrontier::onLogin);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.NameFormat event) -> {
+            if (event.getEntity() instanceof ServerPlayer player ) {
+                var name = FieldTerminal.name(player);
+                if (name != null) event.setDisplayname(name);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.TabListNameFormat event) -> {
+            if (event.getEntity() instanceof ServerPlayer player ) {
+                var name = FieldTerminal.name(player);
+                if (name != null) event.setDisplayName(name);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> FieldTerminal.requireIdentity(event));
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem event) -> FieldTerminal.requireIdentity(event));
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock event) -> FieldTerminal.requireIdentity(event));
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) -> FieldTerminal.requireIdentity(event));
+        NeoForge.EVENT_BUS.addListener(FieldTerminal::usePort);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST,FieldTerminal::usePlayerPort);
         NeoForge.EVENT_BUS.addListener(MissileIllumination::tracking);
         NeoForge.EVENT_BUS.addListener(PlayerCensor::tracking);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, MissileIllumination::cured);
@@ -107,6 +128,8 @@ public final class RaidFrontier {
         NeoForge.EVENT_BUS.addListener(Knockout::entityUse);
         NeoForge.EVENT_BUS.addListener(ToxinIllness::blockUse);
         NeoForge.EVENT_BUS.addListener(ToxinIllness::itemUse);
+        NeoForge.EVENT_BUS.addListener(LegacyAccess::interact);
+        NeoForge.EVENT_BUS.addListener(LegacyAccess::place);
         NeoForge.EVENT_BUS.addListener(RaidFrontier::onServerTick);
         NeoForge.EVENT_BUS.addListener(DebugCommands::initializeCoordinates);
         NeoForge.EVENT_BUS.addListener(RaidFrontier::registerCommands);
@@ -124,13 +147,12 @@ public final class RaidFrontier {
         event.getDispatcher().register(BunkerFloodedCavern.locator());
         BunkerOreVeins.commands(event);
         Vant.commands(event);
+        FieldTerminal.commands(event);
         Veot.commands(event);
-        PdaMap.commands(event);
-        EquipmentMenu.commands(event);
         LocationsMenu.commands(event);
+        PdaMap.commands(event);
         Barriers.commands(event);
         ToxinZones.commands(event);
-        BunkerHeat.commands(event);
         Raids.commands(event);
         CraftQueue.commands(event);
         RaidSignals.commands(event);
@@ -138,8 +160,6 @@ public final class RaidFrontier {
         RaidWorldEvents.commands(event);
         OperationsMenu.commands(event);
         ZoneWands.commands(event);
-        GuideEditorMenu.commands(event);
-        FmIntercepts.commands(event);
         Notices.register(event);
         LocalChat.commands(event);
         WorldSnapshots.register(event);
@@ -161,28 +181,16 @@ public final class RaidFrontier {
     }
 
     private static void addCreativeItems(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey().location().equals(ResourceLocation.withDefaultNamespace("functional_blocks"))) {
-            event.accept(TERMINAL.get());
+        if(event.getTabKey().location().equals(ResourceLocation.withDefaultNamespace("functional_blocks"))){
             event.accept(Vant.COMPUTER.get());
             event.accept(Veot.BLOCK.get());
-            event.accept(ELEVATOR.get());
-            event.accept(INHIBITOR.get());
-            Laboratory.creative(event);
-            event.accept(ENERGY_CASE.get());
-            event.accept(ENERGY_CELL.get());
-            PowerCables.creative(event);
-            BunkerSystems.creative(event);
-            event.accept(BunkerEconomy.DISK.get());
-            event.accept(BunkerEconomy.CHIP.get());
-            event.accept(Recycler.ITEM.get());
-            FLASH_DRIVES.values().forEach(drive -> event.accept(drive.get()));
-            CRATES.forEach(crate -> event.accept(crate.get()));
         }
     }
 
     private static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             Vant.login(player);
+            Bunkers.refreshTerminal(player);
             if (!player.getPersistentData().getBoolean(INITIALIZED) && Bunkers.enter(player)) {
                 player.getPersistentData().putBoolean(INITIALIZED, true);
                 if (Notices.enabled(player)) player.sendSystemMessage(Component.translatable("raidfrontier.bunker.welcome"));
@@ -193,20 +201,19 @@ public final class RaidFrontier {
             PlayerCensor.syncSelf(player);
             Satellites.sync(player);
             RaidWorldEvents.sync(player);
-            DeathLocker.sync(player);
             BunkerProfiles.sync(player);
             CraftQueue.login(player);
             Raids.login(player);
             EnergyCase.removeFromBunkerInventory(player);
             BunkerHeat.updateEffect(player);
             Toxins.sync(player);
+            FieldTerminal.login(player);
         }
     }
 
     private static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer respawned) {
             PdaInterference.sync(respawned);
-            DeathLocker.sync(respawned);
         }
         if (!event.isEndConquered() && event.getEntity() instanceof ServerPlayer player && Bunkers.enter(player)) {
             player.getPersistentData().putBoolean(INITIALIZED, true);
@@ -228,7 +235,7 @@ public final class RaidFrontier {
     }
 
     private static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer leaving) {Vant.logout(leaving);Veot.logout(leaving);}
+        if (event.getEntity() instanceof ServerPlayer leaving) {Vant.logout(leaving);Veot.logout(leaving);FieldTerminal.logout(leaving);}
         if (event.getEntity() instanceof ServerPlayer player) {
             RaidOperations.forgetConnection(player);
             RaidSignals.finishPursuit(player);
@@ -250,7 +257,6 @@ public final class RaidFrontier {
         PdaField.forget(player);
         RaidOperations.resetWarning(player);
         CraftQueue.cancel(player);
-        DeathLocker.capture(player);
         if (Raids.isParticipant(player)) {
             Corpse.capture(player, Raids.corpseRaidId(player));
             Raids.death(player);
@@ -262,30 +268,21 @@ public final class RaidFrontier {
     private static void onServerTick(ServerTickEvent.Post event) {
         Raids.holdClock(event.getServer());
         PlayerCensor.tick(event.getServer());
-        if(event.getServer().overworld().getGameTime()%20==0) {
-            for(var level:event.getServer().getAllLevels()) CoveredWires.tick(level);
-        }
-        Terminals.tickHeaters(event.getServer());
-        OreScanner.tick(event.getServer());
         Vant.tick(event.getServer());
+        FieldTerminal.tick(event.getServer());
+        VantAudio.tick(event.getServer());
         Knockout.tick(event.getServer());
-        VeinGuide.tick(event.getServer());
-        Laboratory.tick(event.getServer());
-        RemoteBunkerRepair.tick(event.getServer());
         CraftQueue.tick(event.getServer());
         EnergyCase.tick(event.getServer());
-        BunkerHeat.tick(event.getServer());
         Toxins.tick(event.getServer());
         ToxinIllness.tick(event.getServer());
         PdaMusic.tick(event.getServer());
         LocalChat.tick(event.getServer());
         RaidSignals.tick(event.getServer());
-        PdaField.tick(event.getServer());
         RaidOperations.tick(event.getServer());
         ZoneWands.tick(event.getServer());
         Barriers.tick(event.getServer());
         Raids.tick(event.getServer());
-        Orders.tick(event.getServer());
         WorldSnapshots.tick(event.getServer());
         PdaMap.tick(event.getServer());
     }

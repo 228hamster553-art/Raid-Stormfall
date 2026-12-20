@@ -23,12 +23,7 @@ final class DebugCommands {
                 .executes(context -> help(context.getSource()))
                 .then(Commands.literal("help").executes(context -> help(context.getSource())))
                 .then(WorldSnapshots.commands("world"))
-                .then(BunkerDebugCommands.commands())
                 .then(Commands.literal("admin").executes(c -> AdminPanel.open(c.getSource())))
-                .then(Commands.literal("assistant").then(Commands.literal("unlockall")
-                        .executes(c -> unlockAssistant(c.getSource(), c.getSource().getPlayerOrException()))
-                        .then(Commands.argument("player", EntityArgument.player()).executes(c ->
-                                unlockAssistant(c.getSource(), EntityArgument.getPlayer(c, "player"))))))
                 .then(Commands.literal("status").executes(context -> status(context.getSource())))
                 .then(Commands.literal("coordinates")
                         .executes(context -> coordinateStatus(context.getSource()))
@@ -100,17 +95,12 @@ final class DebugCommands {
                 /raidstormfall module — отладка поломок и мини-игр
                 /raidsatellites — редактор спутников и пресеты
                 /raidevent eclipse|storm|toxic_storm [секунды] или stop — события Overworld
-                /raidlift и /raidcrate — редакторы лифтов и рейдерских ящиков
                 /raidstormfall world — снимок Overworld и восстановление (также /raidworld)
-                /raidstormfall assistant unlockall [player] — открыть все реплики помощника
                 /raidstormfall status — таймер, участники, лифт, задержки
                 /raidstormfall coordinates [on|off] — координаты в F3 и на карте КПК
                 /raidstormfall pause|resume — приостановить или продолжить таймер и расписание сканеров
                 /raidstormfall autoload [on|off] — автоматический откат мира после рейда
                 /raidmissilezone list|enable <UUID>|disable <UUID> — управление ракетными зонами
-                /raidcrate create <имя> | list | assign <профиль> <x y z> | place <профиль> <x y z> <вид>
-                /raidcrate chance <профиль> <строка> <процент> — шанс выпадения выбранной строки
-                /raidcrate reroll <x y z> — сбросить содержимое конкретного ящика
                 /raidstormfall start — запустить общий таймер
                 /raidstormfall remaining <секунды> — изменить остаток времени
                 /raidstormfall end — завершить рейд с обычным предупреждением и гибелью участников

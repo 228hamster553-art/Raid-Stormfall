@@ -13,7 +13,11 @@
     "OverlayHudMixin",
     "NeuropathyMouseMixin",
     "StormfallCreativeMixin",
-    "StormfallCreativeSlotMixin"
+    "StormfallCreativeSlotMixin",
+    "VbotCameraMixin",
+    "VbotHeldCellMixin",
+    "TerminalKeyboardPoseMixin",
+    "VbotMonitorScissorMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -24,6 +28,7 @@
     "CraftingClick",
     "BunkerFloodedCavernMixin",
     "BunkerOreCleanupMixin",
-    "KnockoutPoseMixin"
+    "KnockoutPoseMixin",
+    "TerminalKeyboardAnchorMixin"
   ]
 }

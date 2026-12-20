@@ -91,7 +91,7 @@ public final class Bunkers extends SavedData {
         if (!level.dimension().equals(KEY)) return false;
         Integer index = data(level).rooms.get(player.getUUID());
         return index != null && terminalPos(roomFloor(index)).equals(pos)
-                && level.getBlockState(pos).is(RaidFrontier.TERMINAL.get());
+                && level.getBlockState(pos).is(Vant.COMPUTER.get());
     }
 
     public static boolean enter(ServerPlayer player) {
@@ -115,10 +115,7 @@ public final class Bunkers extends SavedData {
             data.stoneRooms.add(owner);
             data.setDirty();
         }
-        BlockPos terminal = terminalPos(floor);
-        if (level.isEmptyBlock(terminal)) {
-            level.setBlockAndUpdate(terminal, RaidFrontier.TERMINAL.get().defaultBlockState());
-        }
+        ensureTerminal(level,terminalPos(floor),player);
         BlockPos landing = findLanding(level, floor);
         if (landing == null) return false;
         boolean moved = player.teleportTo(level, landing.getX() + 0.5, landing.getY(),
@@ -129,6 +126,18 @@ public final class Bunkers extends SavedData {
             Raids.enteredBunker(player);
         }
         return moved;
+    }
+
+    static void refreshTerminal(ServerPlayer player){
+        var level=player.serverLevel();
+        if(!level.dimension().equals(KEY))return;
+        var pos=terminalFor(player);
+        if(pos!=null&&pos.closerToCenterThan(player.position(),32))ensureTerminal(level,pos,player);
+    }
+
+    private static void ensureTerminal(ServerLevel level,BlockPos terminal,ServerPlayer owner){
+        if(level.isEmptyBlock(terminal)||level.getBlockState(terminal).is(RaidFrontier.TERMINAL.get()))
+            level.setBlockAndUpdate(terminal,Vant.COMPUTER.get().defaultBlockState());
     }
 
     private Integer allocate(ServerLevel level) {

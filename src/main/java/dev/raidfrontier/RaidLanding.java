@@ -12,7 +12,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 record RaidLanding(BlockPos elevator, BlockPos arrival) {
     static RaidLanding find(ServerLevel level, RaidState data) {
         if (data.elevator != null && level.getWorldBorder().isWithinBounds(data.elevator)
-                && level.getBlockState(data.elevator).is(RaidFrontier.ELEVATOR.get())) {
+                && level.getBlockState(data.elevator).is(Veot.BLOCK.get())) {
             RaidLanding existing = landingBeside(level, data.elevator);
             if (existing != null) return existing;
         }
@@ -30,7 +30,7 @@ record RaidLanding(BlockPos elevator, BlockPos arrival) {
                 BlockPos floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(x, 0, z));
                 if (!canStand(level, floor)) continue;
                 RaidLanding site = landingBeside(level, floor);
-                if (site != null && level.setBlockAndUpdate(floor, RaidFrontier.ELEVATOR.get().defaultBlockState())) {
+                if (site != null && level.setBlockAndUpdate(floor, Veot.BLOCK.get().defaultBlockState())) {
                     data.elevator = floor;
                     data.setDirty();
                     return site;
@@ -60,6 +60,28 @@ record RaidLanding(BlockPos elevator, BlockPos arrival) {
             }
         }
         return null;
+    }
+
+    static java.util.List<BlockPos> findGroup(ServerLevel level,BlockPos requested,int count){
+        var positions=new java.util.ArrayList<BlockPos>();
+        BlockPos anchor=findDestination(level,requested);
+        if(anchor==null||count<1)return positions;
+        int[] heights={0,1,-1,2,-2};
+        for(int radius=0;radius<=8;radius++){
+            for(int z=-radius;z<=radius;z++)for(int x=-radius;x<=radius;x++){
+                if(Math.max(Math.abs(x),Math.abs(z))!=radius)continue;
+                for(int dy:heights){
+                    BlockPos feet=anchor.offset(x,dy,z);
+                    if(!canStand(level,feet))continue;
+                    double px=feet.getX()+.5, py=feet.getY(), pz=feet.getZ()+.5;
+                    if(!level.noCollision(new net.minecraft.world.phys.AABB(px-.31,py,pz-.31,px+.31,py+1.85,pz+.31)))continue;
+                    positions.add(feet);
+                    if(positions.size()==count)return positions;
+                    break;
+                }
+            }
+        }
+        return positions;
     }
 
     private static boolean canStand(ServerLevel level, BlockPos feet) {

@@ -56,7 +56,7 @@ final class FieldEffects {
         if (!client.levelRenderer.shouldShowEntityOutlines()) return;
         var outlines = client.renderBuffers().outlineBufferSource();
         if (id == target) outlines.setColor(255, 66, 65, 255);
-        else outlines.setColor(67, 241, 114, 255);
+        else outlines.setColor(255, 151, 54, 255);
         model.renderToBuffer(pose, outlines.getBuffer(RenderType.outline(player.getSkin().texture())), light,
                 OverlayTexture.NO_OVERLAY, -1);
         client.levelRenderer.requestOutlineEffect();

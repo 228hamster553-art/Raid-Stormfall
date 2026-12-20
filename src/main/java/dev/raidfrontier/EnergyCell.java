@@ -57,6 +57,43 @@ final class EnergyCell extends Item {
         });
     }
 
+    static int remaining(ItemStack cell){return cell.isEmpty()?0:Math.max(0,CAPACITY-cell.getDamageValue());}
+
+    static boolean spend(Iterable<ItemStack> cells,int amount){
+        int total=0;
+        for(var cell:cells)total+=remaining(cell);
+        if(total<amount)return false;
+        for(var cell:cells){
+            int available=remaining(cell);
+            if(available==0)continue;
+            int debit=Math.min(available,amount);
+            if(debit==available)cell.setCount(0);else cell.setDamageValue(cell.getDamageValue()+debit);
+            amount-=debit;
+            if(amount==0)break;
+        }
+        return true;
+    }
+
+    static void returnRemoved(net.minecraft.server.level.ServerPlayer player,ItemStack cell){
+        park(cell,clock(player.serverLevel()));
+        int left=remaining(cell)/2;
+        if(left>0){
+            cell.setDamageValue(CAPACITY-left);
+            player.getInventory().placeItemBackInInventory(cell);
+        }
+        EnergyStorage.hint(player,"vant.cell_released");
+    }
+
+    static void park(ItemStack stack,long now){
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,tag->{
+            var timing=tag.getCompound(CLOCK);
+            timing.putLong("Last",now);
+            timing.putBoolean("Installed",true);
+            timing.putInt("Heaters",0);
+            tag.put(CLOCK,timing);
+        });
+    }
+
     static boolean update(ItemStack stack, long now, boolean installed) {
         return update(stack, now, installed, 0);
     }

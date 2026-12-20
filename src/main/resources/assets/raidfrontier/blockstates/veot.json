@@ -1,7 +1,52 @@
 {
   "variants": {
-    "": {
-      "model": "raidfrontier:block/veot"
+    "facing=north,skin=0": {
+      "model": "raidfrontier:block/veot",
+      "y": 0
+    },
+    "facing=east,skin=0": {
+      "model": "raidfrontier:block/veot",
+      "y": 90
+    },
+    "facing=south,skin=0": {
+      "model": "raidfrontier:block/veot",
+      "y": 180
+    },
+    "facing=west,skin=0": {
+      "model": "raidfrontier:block/veot",
+      "y": 270
+    },
+    "facing=north,skin=1": {
+      "model": "raidfrontier:block/veot_tide",
+      "y": 0
+    },
+    "facing=east,skin=1": {
+      "model": "raidfrontier:block/veot_tide",
+      "y": 90
+    },
+    "facing=south,skin=1": {
+      "model": "raidfrontier:block/veot_tide",
+      "y": 180
+    },
+    "facing=west,skin=1": {
+      "model": "raidfrontier:block/veot_tide",
+      "y": 270
+    },
+    "facing=north,skin=2": {
+      "model": "raidfrontier:block/veot_smelter",
+      "y": 0
+    },
+    "facing=east,skin=2": {
+      "model": "raidfrontier:block/veot_smelter",
+      "y": 90
+    },
+    "facing=south,skin=2": {
+      "model": "raidfrontier:block/veot_smelter",
+      "y": 180
+    },
+    "facing=west,skin=2": {
+      "model": "raidfrontier:block/veot_smelter",
+      "y": 270
     }
   }
 }

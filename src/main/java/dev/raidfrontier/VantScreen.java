@@ -23,6 +23,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
@@ -34,10 +35,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 @EventBusSubscriber(modid=RaidFrontier.ID,value=Dist.CLIENT)
 final class VantScreen extends Screen {
-    private static final int BLACK=0xFF100B08,PANEL=0xFF22160D,TITLE=0xFF3B2414,
+    static final int BLACK=0xFF100B08,PANEL=0xFF22160D,TITLE=0xFF3B2414,
             GOLD=0xFFFFBD68,PALE=0xFFFFD798,DIM=0xFFB88A5C,BORDER=0xFF966132,
             RED=0xFFFF6B50,RED_BG=0xFF4A2118;
-    private static final int DESKTOP_W=640, DESKTOP_H=400;
+    private static final int DESKTOP_W=600, DESKTOP_H=400;
     private static final ResourceLocation CRT=ResourceLocation.fromNamespaceAndPath(RaidFrontier.ID,"textures/gui/vant_crt.png");
     private static final int[] INKS={0xFF17131D,0xFFFAEFD9,0xFF9E98AB,0xFF4A414E,0xFFFF3F49,0xFFB32D53,
             0xFFFF923F,0xFFFFDB55,0xFFB5E34E,0xFF37A456,0xFF51E1AA,0xFF30BEDA,0xFF4381E2,0xFF2D398A,0xFF783FBE,0xFFFF80C8};
@@ -49,8 +50,13 @@ final class VantScreen extends Screen {
             "   \\ \\/ /   / / | |/ /|  /   / /",
             "    \\__/   /_/  |_/_/ |_/   /_/"
     };
-    private static final String[] MODES={"location","groups","upgrades","credit"};
+    private static final String[] MODES={"location","groups","upgrades","credit","firmware"};
+    private static final Map<String,DesktopState> DESKTOPS=new LinkedHashMap<>();
+    private static final Set<String> AUXILIARY=Set.of("terminal_info","journal","dispatch_zone","cart","vpft_link","vpft_upload",
+            "veot_codes","veot_log","inspect");
     private final Map<String,Window> windows=new LinkedHashMap<>();
+    private final Map<String,WindowState> pendingWindows=new LinkedHashMap<>();
+    private boolean restored;
     private final Map<String,Point> icons=new LinkedHashMap<>();
     private final List<Hit> hits=new ArrayList<>();
     private final List<Field> fields=new ArrayList<>();
@@ -68,9 +74,68 @@ final class VantScreen extends Screen {
     private VeotSlider veotSlider;
     private record VeotSlider(int index,int x,int width){}
     private String inspected="", waitingApp="";
+    private final java.util.Set<String> adminFirmware=new java.util.LinkedHashSet<>();
+    private boolean adminWallet,musicRepeat;
+    private int musicVolume=55;
+    private String track="";
+    private final java.util.LinkedHashSet<String> musicQueue=new java.util.LinkedHashSet<>();
     private float overlayScale=1f;
+    private byte[] lastMonitor=new byte[0];
+    private net.minecraft.client.CameraType priorCamera;
+
+    net.minecraft.core.BlockPos worldTerminalPos(){
+        return view.contains("TerminalPos")?net.minecraft.core.BlockPos.of(view.getLong("TerminalPos")):null;
+    }
+
+    private boolean worldTerminal(){return worldTerminalPos()!=null;}
+    private float zoomTarget,zoomCurrent;
+    private Vec2 zoomFocus=VbotVisuals.MONITOR_CENTER;
+    private Vec2 zoomFocusTarget=VbotVisuals.MONITOR_CENTER;
+    private final VbotCursor monitorCursor=new VbotCursor();
+    private long zoomUpdated;
+    private double monitorAspect(){
+        var window=minecraft.getWindow();
+        return window.getWidth()/(double)Math.max(1,window.getHeight());
+    }
+
+    float monitorZoom(){
+        long now=Util.getMillis();
+        double seconds=Math.min(100,now-zoomUpdated)/1000d;
+        zoomUpdated=now;
+        float easing=(float)(1-Math.exp(-seconds*13));
+        zoomCurrent=smoothMonitorValue(zoomCurrent,zoomTarget,easing);
+        zoomFocus=new Vec2(
+                smoothMonitorValue(zoomFocus.x,zoomFocusTarget.x,easing),
+                smoothMonitorValue(zoomFocus.y,zoomFocusTarget.y,easing));
+        return zoomCurrent;
+    }
+
+    private static float smoothMonitorValue(float current,float target,float easing){
+        return Math.abs(target-current)<.002f?target:net.minecraft.util.Mth.lerp(easing,current,target);
+    }
+
+    Vec2 monitorFocus(){return zoomFocus;}
+
+    private Vec2 monitorPointer(double x,double y){
+        return VbotVisuals.pointer(worldTerminalPos(),2*x/width-1,2*y/height-1,monitorAspect(),zoomCurrent,zoomFocus);
+    }
+
+    private Vec2 desktopPointer(Vec2 uv){
+        return new Vec2((left+uv.x*(right-left))*overlayScale,(top+uv.y*(bottom-top))*overlayScale);
+    }
+
+    private Vec2 worldPointer(double x,double y){
+        return desktopPointer(monitorPointer(x,y));
+    }
+
+    private static boolean onMonitor(Vec2 point){
+        return point.x>=0&&point.x<1&&point.y>=0&&point.y<1;
+    }
+    private long nextMonitorCapture;
+    private byte[] uploadAudio;
+    private int uploadOffset;
+    private boolean choosingTrack;
     private int surfaceW,surfaceH;
-    private ResizeDrag resizeDrag;
     private Form dialog;
     private Menu context;
     private PaintStroke stroke;
@@ -82,6 +147,12 @@ final class VantScreen extends Screen {
     private int startX,startY, dragX,dragY, disk=-1, adminMode, tick, left,top,right,bottom, mx,my;
     private long syncedAt,statusAt;
     private boolean moved, progressHidden;
+    private boolean passive;
+    private boolean closeSent;
+    private long nextActivity;
+    private long nextKeyTap;
+    private int activityX=Integer.MIN_VALUE, activityY=Integer.MIN_VALUE;
+    private CompoundTag lastWindowLayout=new CompoundTag();
     private String result="", resultName="";
     private int resultCount;
 
@@ -101,15 +172,16 @@ final class VantScreen extends Screen {
     private record Form(String action,String title,Tile tile,String parent){}
     private record PaintStroke(Window window,int x,int y,int size){}
     private record Bounds(int x,int y,int w,int h){}
-    private record ResizeDrag(Window window,int startX,int startY,int width,int height){}
+    private record WindowState(String id,Bounds bounds,int page,int tab){}
+    private record DesktopState(List<WindowState> windows,String folder,String inspected,int scroll){}
 
     private static final class Window {
         final String id;
         final Map<String,EditBox> inputs=new LinkedHashMap<>();
         int x,y,w,h,page,lastPixel=-1,gridIndex,viewTab;
         byte[] art;
+        boolean zoneInitialized,zoneVisible;
         VantWorkspace.Grid grid;
-        Bounds restore;
         MultiLineEditBox note;
         Window(String id,int x,int y,int w,int h){this.id=id;this.x=x;this.y=y;this.w=w;this.h=h;}
         boolean at(double px,double py){return px>=x&&px<x+w&&py>=y&&py<y+h;}
@@ -121,6 +193,7 @@ final class VantScreen extends Screen {
     }
     private static net.minecraft.network.chat.Component t(String key,Object... values){return UiText.component("vant."+key,values);}
     private static String label(String key,Object... values){return t(key,values).getString();}
+    static int inkColor(int index){return INKS[index];}
 
     static void receive(CompoundTag state){
         var client=Minecraft.getInstance();
@@ -135,19 +208,38 @@ final class VantScreen extends Screen {
             }
             return;
         }
+        if(state.getBoolean("EnergyWires")){EnergyStorageClient.wires(state);return;}
+        if(state.getBoolean("StorageLever")){EnergyStorageClient.receive(state);return;}
+        if(state.getBoolean("RecyclerHold")){PhysicalRecyclerClient.receive(state);return;}
+        if(state.getBoolean("CellFitObserver")){VbotCellFitClient.observe(state);return;}
+        if(state.getBoolean("CellFit")){VbotCellFitClient.receive(state);return;}
+        if(state.hasUUID("KeyboardActor")){TerminalKeyboardPose.receive(state);return;}
+        if(state.contains("KeyboardTarget")){
+            var pos=net.minecraft.core.BlockPos.of(state.getLong("KeyboardTarget"));
+            if(state.getBoolean("KeyboardCancel"))VbotVisuals.cancelKeyboard(pos);
+            else VbotVisuals.keyboard(pos);
+            return;
+        }
         if(state.getBoolean("Open"))client.setScreen(new VantScreen(state));
         else if(client.screen instanceof VantScreen screen&&screen.view.getLong("Token")==state.getLong("Token")){
-            if(state.getBoolean("Close"))client.setScreen(null);
+            if(state.getBoolean("Close")){
+                screen.closeSent=true;
+                client.setScreen(null);
+            }
             else screen.update(state);
         }
     }
 
     @SubscribeEvent static void logout(ClientPlayerNetworkEvent.LoggingOut event){
         Vant.resetClientCatalog();
+        VantAudioClient.clear();
+        VbotVisuals.cleanMonitorTextures();
+        DESKTOPS.clear();
     }
 
     private void update(CompoundTag state){
-        boolean codeChanged=view!=null&&state.getBoolean("Veot")&&!view.getString("Code").equals(state.getString("Code"));
+        String routeKey=state.getBoolean("Veot")?"Code":"DispatchPath";
+        boolean codeChanged=view!=null&&!view.getString(routeKey).equals(state.getString(routeKey));
         view=state;
         if(codeChanged){
             veotTune[0]=12;veotTune[1]=12;veotTune[2]=8;
@@ -167,6 +259,8 @@ final class VantScreen extends Screen {
         syncedAt=Util.getMillis();
         var message=state.getString("Status");
         if(!message.isEmpty()){status=message;statusAt=syncedAt;}
+        if(message.equals("file_moved")||message.equals("device_moved")||message.equals("firmware_installed"))
+            windows.keySet().removeIf(id->(id.startsWith("file-")||id.startsWith("draw-"))&&node(id.substring(5)).isEmpty());
         if(message.equals("desktop_saved"))for(var window:windows.values())
             if(window.id.startsWith("file-"))window.art=null;
         if(state.getBoolean("ScanReady")&&disk>=rows("Disks").size())disk=-1;
@@ -176,7 +270,7 @@ final class VantScreen extends Screen {
             String app=waitingApp;
             waitingApp="";
             windows.remove("workspace_form");
-            if(width>0&&!app.equals("desktop"))openRaw(app);
+            if(width>0){if(app.equals("desktop"))restoreDesktop();else openRaw(app);}
         }
         if(message.equals("password_saved")){
             if(dialog!=null&&dialog.tile()!=null){
@@ -191,7 +285,7 @@ final class VantScreen extends Screen {
         }
         if(status.equals("ordered")&&!message.isEmpty()){cart.clear();windows.remove("cart");}
         if(status.equals("created")&&!message.isEmpty()){
-            adminProducts.clear();groups.clear();selectedGroup="";selectedLocation="";
+            adminProducts.clear();adminFirmware.clear();groups.clear();adminWallet=false;selectedGroup="";selectedLocation="";
         }
     }
 
@@ -199,16 +293,123 @@ final class VantScreen extends Screen {
         placeDesktop();
         if(view.getBoolean("Admin")&&windows.isEmpty())open("editor");
         if(view.getBoolean("Locked")&&windows.isEmpty())showLogin("desktop");
+        else restoreDesktop();
         windows.values().forEach(this::clamp);
         updateDialogs(view.getString("Status"));
     }
+    private Bounds relative(Bounds value){
+        return value==null?null:new Bounds(value.x-left,value.y-top,value.w,value.h);
+    }
+
+    private Bounds absolute(Bounds value){
+        return value==null?null:new Bounds(value.x+left,value.y+top,value.w,value.h);
+    }
+
+    @Override public void removed(){
+        if(worldTerminal())closeSession();
+        if(priorCamera!=null&&minecraft!=null){minecraft.options.setCameraType(priorCamera);priorCamera=null;}
+        if(worldTerminal()){
+            monitorCursor.restore();
+            VbotMonitorCapture.clearLocal();
+        }
+        super.removed();
+        String key=view.getString("DesktopId");
+        if(key.isEmpty()||!restored)return;
+        var saved=desktopState();
+        DESKTOPS.remove(key);
+        DESKTOPS.put(key,saved);
+        while(DESKTOPS.size()>32)DESKTOPS.remove(DESKTOPS.keySet().iterator().next());
+    }
+
+    private DesktopState desktopState(){
+        var states=new ArrayList<>(pendingWindows.values());
+        for(var window:windows.values()){
+            String id=window.id;
+            if(!(VantWorkspace.APPS.contains(id)||Veot.APPS.contains(id)||AUXILIARY.contains(id)
+                    ||id.startsWith("file-")||id.startsWith("draw-")))continue;
+            states.removeIf(saved->saved.id.equals(id));
+            states.add(new WindowState(id,relative(new Bounds(window.x,window.y,window.w,window.h)),
+                    window.page,window.viewTab));
+        }
+        return new DesktopState(List.copyOf(states),folder,inspected,desktopScroll);
+    }
+
+    private CompoundTag encodeDesktop(){
+        var state=desktopState();
+        var layout=new CompoundTag();
+        var list=new ListTag();
+        for(var entry:state.windows){
+            var row=new CompoundTag();
+            row.putString("Id",entry.id);
+            row.putInt("X",entry.bounds.x);
+            row.putInt("Y",entry.bounds.y);
+            row.putInt("Width",entry.bounds.w);
+            row.putInt("Height",entry.bounds.h);
+            row.putInt("Page",entry.page);
+            row.putInt("Tab",entry.tab);
+            list.add(row);
+        }
+        layout.put("Windows",list);
+        if(state.folder!=null)layout.putString("Folder",state.folder);
+        layout.putString("Inspected",state.inspected);
+        layout.putInt("Scroll",state.scroll);
+        return layout;
+    }
+
+    private static DesktopState decodeDesktop(CompoundTag layout){
+        var windows=new ArrayList<WindowState>();
+        for(Tag raw:layout.getList("Windows",Tag.TAG_COMPOUND)){
+            var row=(CompoundTag)raw;
+            var bounds=new Bounds(row.getInt("X"),row.getInt("Y"),row.getInt("Width"),row.getInt("Height"));
+            windows.add(new WindowState(row.getString("Id"),bounds,row.getInt("Page"),row.getInt("Tab")));
+        }
+        return new DesktopState(List.copyOf(windows),layout.contains("Folder",Tag.TAG_STRING)?layout.getString("Folder"):null,
+                layout.getString("Inspected"),layout.getInt("Scroll"));
+    }
+
+    private void restoreDesktop(){
+        if(restored||view.getBoolean("Locked")||view.getBoolean("Admin"))return;
+        restored=true;
+        var layout=view.getCompound("WindowLayout");
+        var saved=layout.contains("Windows",Tag.TAG_LIST)?decodeDesktop(layout):passive?null:DESKTOPS.get(view.getString("DesktopId"));
+        if(saved==null)return;
+        folder=saved.folder;
+        inspected=saved.inspected;
+        desktopScroll=saved.scroll;
+        for(var window:saved.windows){
+            if(view.getCompound("LockedApps").getBoolean(window.id)){
+                pendingWindows.put(window.id,window);
+            }else if(canRestore(window.id))restoreWindow(window);
+        }
+        if(windows.containsKey("inspect"))send("inspect",tag->tag.putString("Id",inspected));
+    }
+
+    private boolean canRestore(String id){
+        if(id.equals("veot_settings")||id.equals("veot_codes")||id.equals("veot_log"))return view.getBoolean("Creative");
+        if(id.equals("vpft_link")||id.equals("vpft_upload"))return view.getBoolean("VpftLinked");
+        if(id.equals("inspect"))return rows("DiskIcons").stream().anyMatch(raw->((CompoundTag)raw).getString("Mount").equals(inspected));
+        if(id.startsWith("draw-")||id.startsWith("file-"))return !node(id.substring(5)).isEmpty();
+        if(id.equals("journal")||id.equals("dispatch_zone"))return !view.getCompound("LockedApps").getBoolean("settings");
+        if(id.equals("cart"))return !view.getCompound("LockedApps").getBoolean("shop");
+        return true;
+    }
+
+    private void restoreWindow(WindowState state){
+        var b=absolute(state.bounds);
+        var window=new Window(state.id,b.x,b.y,b.w,b.h);
+        window.page=state.page;
+        window.viewTab=state.tab;
+        clamp(window);
+        windows.put(state.id,window);
+    }
+
     private boolean veot(){return view.getBoolean("Veot");}
 
     private void placeDesktop(){
-        overlayScale=Math.max(.15f,Math.min(width*.74f/DESKTOP_W,height*.85f/DESKTOP_H));
+        overlayScale=Math.max(.15f,Math.min(width*.60f/DESKTOP_W,height*.74f/DESKTOP_H));
         surfaceW=Math.round(width/overlayScale);
         surfaceH=Math.round(height/overlayScale);
-        int desktopW=veot()?500:DESKTOP_W,desktopH=veot()?310:DESKTOP_H;
+        int desktopW=veot()?455:DESKTOP_W,desktopH=veot()?310:DESKTOP_H;
         left=(surfaceW-desktopW)/2;
         right=left+desktopW;
         top=(surfaceH-desktopH)/2;
@@ -218,14 +419,50 @@ final class VantScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float delta){}
     @Override public void tick(){
-        if(++tick%20==0&&!view.getBoolean("Admin"))send("sync",tag->{});
+        tick++;
+        for(int i=0;i<4&&uploadAudio!=null;i++){
+            int next=Math.min(uploadAudio.length,uploadOffset+VantTrackFiles.CHUNK), start=uploadOffset;
+            byte[] chunk=java.util.Arrays.copyOfRange(uploadAudio,start,next);
+            send("track_upload",tag->{tag.putInt("Offset",start);tag.putByteArray("Chunk",chunk);});
+            uploadOffset=next;
+            if(next==uploadAudio.length)uploadAudio=null;
+        }
+        if(tick%5==0&&worldTerminal()&&restored&&!view.getBoolean("Locked")){
+            var layout=encodeDesktop();
+            if(!layout.equals(lastWindowLayout)){
+                lastWindowLayout=layout;
+                send("windows",tag->tag.put("WindowLayout",layout));
+            }
+        }
+        if(tick%20==0&&!view.getBoolean("Admin"))send("sync",tag->{});
     }
+
+    private void keyTap(){
+        if(!worldTerminal()||Util.getMillis()<nextKeyTap)return;
+        nextKeyTap=Util.getMillis()+85;
+        send("key_tap",tag->{});
+    }
+
+    private void noteActivity(){
+        if(!worldTerminal()||Util.getMillis()<nextActivity)return;
+        nextActivity=Util.getMillis()+750;
+        send("activity",tag->{});
+    }
+
     @Override public void onClose(){
-        send("close",tag->{});
+        closeSession();
         super.onClose();
     }
 
+    private void closeSession(){
+        if(closeSent||passive||minecraft==null||minecraft.getConnection()==null
+                ||!minecraft.getConnection().getConnection().isConnected())return;
+        closeSent=true;
+        send("close",tag->{if(worldTerminal()&&restored&&!view.getBoolean("Locked"))tag.put("WindowLayout",encodeDesktop());});
+    }
+
     private void send(String action,Consumer<CompoundTag> fill){
+        if(passive)return;
         var tag=new CompoundTag();
         tag.putLong("Token",view.getLong("Token"));
         tag.putString("Action",action);
@@ -247,7 +484,7 @@ final class VantScreen extends Screen {
         }else{
             windows.remove("progress");
             progressHidden=false;
-            if(message.equals("scanned")||message.equals("written")||message.equals("ejected")
+            if(message.equals("scanned")||message.equals("written")||message.equals("ejected")||message.equals("eject_ready")||message.equals("file_copied")||message.equals("file_moved")
                     ||wasLoading&&!message.isEmpty()){
                 result=message;
                 resultName=view.getString("CompletedName");
@@ -285,12 +522,14 @@ final class VantScreen extends Screen {
     }
 
     private void openRaw(String id){
+        var pending=pendingWindows.remove(id);
+        if(pending!=null&&canRestore(id))restoreWindow(pending);
         var win=windows.remove(id);
         if(win==null){
             int offset=windows.size()%4*11;
             boolean compact=id.equals("progress")||id.equals("result");
             boolean form=id.equals("workspace_form");
-            int w=Math.min(compact?240:form?280:id.equals("editor")?360:344,right-left-12);
+            int w=Math.min(compact?240:form?280:id.equals("editor")?340:320,right-left-12);
             int h=Math.min(compact?100:form?148:id.equals("editor")?206:200,bottom-top-39);
             int y=compact?top+24:top+30+offset;
             win=new Window(id,(left+right-w)/2+(compact?0:offset),y,w,h);
@@ -299,35 +538,83 @@ final class VantScreen extends Screen {
         clamp(win);
     }
 
-    private boolean resizable(Window win){return !win.id.equals("progress")&&!win.id.equals("result")&&!win.id.equals("workspace_form");}
-
     private void clamp(Window win){
-        if(win.restore!=null){
-            win.x=left;win.y=top+22;win.w=right-left;win.h=bottom-top-38;
-            return;
-        }
-        win.w=Math.clamp(win.w,Math.min(260,right-left),right-left);
-        win.h=Math.clamp(win.h,Math.min(resizable(win)?164:90,bottom-top-38),bottom-top-38);
+        win.w=Math.min(win.w,right-left);
+        win.h=Math.min(win.h,bottom-top-38);
         win.x=Math.clamp(win.x,left,right-win.w);
         win.y=Math.clamp(win.y,top+22,bottom-16-win.h);
     }
 
-    private void maximize(Window win){
-        if(win.restore==null)win.restore=new Bounds(win.x,win.y,win.w,win.h);
-        else{
-            var b=win.restore;
-            win.restore=null;
-            win.x=b.x();win.y=b.y();win.w=b.w();win.h=b.h();
+    static void drawTerminalBackdrop(Minecraft client,GuiGraphics g,int width,int height,float delta){
+        if(client.level!=null&&client.options.getMenuBackgroundBlurriness()>0){
+            g.flush();
+            com.mojang.blaze3d.systems.RenderSystem.disableDepthTest();
+            try{
+                client.gameRenderer.processBlurEffect(delta);
+            }finally{
+                client.getMainRenderTarget().bindWrite(false);
+            }
         }
-        clamp(win);
+        g.fillGradient(0,0,width,height,0x38170f0a,0x551b120c);
+        g.flush();
     }
 
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float delta){
+        if(!worldTerminal()){
+            drawTerminalBackdrop(minecraft,g,width,height,delta);
+            renderPanel(g,mouseX,mouseY);
+            return;
+        }
+        if(priorCamera==null){
+            priorCamera=minecraft.options.getCameraType();
+            minecraft.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        }
+        var point=monitorPointer(mouseX,mouseY);
+        boolean overMonitor=onMonitor(point);
+        if(overMonitor&&(mouseX!=activityX||mouseY!=activityY))noteActivity();
+        activityX=mouseX;
+        activityY=mouseY;
+        monitorCursor.setVisibleOnMonitor(minecraft.getWindow().getWindow(),overMonitor);
+        g.flush();
+        VbotMonitorCapture.bindWorkspace(minecraft);
+        try{
+            var mouse=desktopPointer(point);
+            int x=(int)mouse.x, y=(int)mouse.y;
+            renderPanel(g,x,y);
+            g.flush();
+            VbotMonitorCapture.setBounds(width,height,left*overlayScale,top*overlayScale,right*overlayScale,bottom*overlayScale);
+            transmitMonitor(g,x,y);
+        }finally{
+            VbotMonitorCapture.endWorkspace();
+            minecraft.getMainRenderTarget().bindWrite(true);
+        }
+        if(overMonitor)monitorCursor.draw(g,mouseX,mouseY,minecraft.getWindow());
+    }
+
+    static void renderPassiveDesktop(Minecraft client,GuiGraphics g,CompoundTag snapshot,
+                                     com.mojang.blaze3d.pipeline.TextureTarget target){
+        var screen=new VantScreen(snapshot);
+        screen.passive=true;
+        screen.init(client,g.guiWidth(),g.guiHeight());
+        VbotMonitorCapture.bindWorkspace(client);
+        try{
+            screen.renderPanel(g,-10_000,-10_000);
+            g.flush();
+            VbotMonitorCapture.copyWorkspaceTo(target,g.guiWidth(),g.guiHeight(),
+                    screen.left*screen.overlayScale,screen.top*screen.overlayScale,
+                    screen.right*screen.overlayScale,screen.bottom*screen.overlayScale);
+        }finally{
+            VbotMonitorCapture.endWorkspace();
+            client.getMainRenderTarget().bindWrite(true);
+        }
+    }
+
+    private void renderPanel(GuiGraphics g,int mouseX,int mouseY){
         mx=(int)(mouseX/overlayScale);my=(int)(mouseY/overlayScale);
         hits.clear();fields.clear();tileTargets.clear();
         g.pose().pushPose();
         g.pose().scale(overlayScale,overlayScale,1);
-        drawCrt(g);
+        drawCrt(g,left,top,right,bottom);
         g.renderOutline(left,top,right-left,bottom-top,BORDER);
         g.fill(left+1,top+1,right-1,top+21,PANEL);
         g.hLine(left, right-1,top+21,BORDER);
@@ -367,8 +654,30 @@ final class VantScreen extends Screen {
         g.pose().popPose();
     }
 
-    private void drawCrt(GuiGraphics g){
+    private void transmitMonitor(GuiGraphics g,int mouseX,int mouseY){
+        if(view.getBoolean("Admin"))return;
+        if(view.getBoolean("Locked")||dialog!=null&&windows.containsKey("workspace_form")&&(dialog.action().equals("unlock")||dialog.action().equals("password"))){
+            if(lastMonitor.length!=0){
+                lastMonitor=new byte[0];
+                send("monitor",tag->{});
+            }
+            return;
+        }
+        long time=Util.getMillis();
+        if(time<nextMonitorCapture)return;
+        nextMonitorCapture=time+500;
+        g.flush();
+        byte[] frame=VbotMonitorCapture.capture(minecraft,width,height,
+                left*overlayScale,top*overlayScale,right*overlayScale,bottom*overlayScale,mouseX,mouseY);
+        if(frame.length>0&&!java.util.Arrays.equals(lastMonitor,frame)){
+            lastMonitor=frame;
+            send("monitor",tag->tag.putByteArray("Frame",frame));
+        }
+    }
+
+    static void drawCrt(GuiGraphics g,int left,int top,int right,int bottom){
         int w=right-left,h=bottom-top;
+        if(w<=0||h<=0)return;
         g.blit(CRT,left,top,w,h,0f,0f,256,256,256,256);
         for(int y=top+1;y<bottom;y+=3)g.fill(left,y,right,y+1,0x14000000);
         long now=Util.getMillis();
@@ -388,12 +697,15 @@ final class VantScreen extends Screen {
         }
     }
 
-    private void drawDesktop(GuiGraphics g){
-        drawWallpaper(g);
-        int center=(left+right)/2;
+    static void drawWordmark(GuiGraphics g,net.minecraft.client.gui.Font font,int left,int top,int right,int bottom){
+        float scale=Math.min(1.38f,(right-left-36)/(WORDMARK[0].length()*6f));
+        drawWordmarkAt(g,font,(left+right)/2,top+(int)((bottom-top)*.39f),scale,GOLD,0xff77411f);
+    }
+
+    static void drawWordmarkAt(GuiGraphics g,net.minecraft.client.gui.Font font,int center,int centerY,
+                               float scale,int ink,int shadow){
         int columns=WORDMARK[0].length();
-        float scale=Math.min(1.38f,(right-left-36)/(columns*6f));
-        int logoY=top+(int)((bottom-top)*.39f-WORDMARK.length*4*scale);
+        float logoY=centerY-WORDMARK.length*4*scale;
         g.pose().pushPose();
         g.pose().translate(center-columns*3*scale,logoY,0);
         g.pose().scale(scale,scale,1);
@@ -404,11 +716,16 @@ final class VantScreen extends Screen {
                 int x=column*6;
                 int y=row*8;
                 String symbol=String.valueOf(glyph);
-                g.drawString(font,symbol,x+1,y+1,0xFF77411F,false);
-                g.drawString(font,symbol,x,y,GOLD,false);
+                g.drawString(font,symbol,x+1,y+1,shadow,false);
+                g.drawString(font,symbol,x,y,ink,false);
             }
         }
         g.pose().popPose();
+    }
+
+    private void drawDesktop(GuiGraphics g){
+        drawWallpaper(g);
+        drawWordmark(g,font,left,top,right,bottom);
         var tiles=tiles("");
         visibleDesktopRows=Math.max(1,(bottom-top-56)/(iconHeight()+3));
         desktopRows=Math.max(visibleDesktopRows,Math.ceilDiv(tiles.size(),columns()));
@@ -427,8 +744,8 @@ final class VantScreen extends Screen {
         }
     }
 
-    private int iconWidth(){return switch(view.getInt("Density")){case 0->60;case 2->94;default->72;};}
-    private int iconHeight(){return switch(view.getInt("Density")){case 0->36;case 2->53;default->41;};}
+    private int iconWidth(){return 96;}
+    private int iconHeight(){return 58;}
     private int columns(){return Math.max(1,Math.min(10,(right-left)/(iconWidth()+4)));}
     private Point iconPos(String key,int index){
         int w=iconWidth(),h=iconHeight(),maxY=bottom-h-17;
@@ -450,6 +767,7 @@ final class VantScreen extends Screen {
             return result;
         }
         if(parent.isEmpty()){
+            if(view.getBoolean("VpftLinked"))result.add(new Tile(VantFiles.LINK,"port",label("linked_vpft"),""));
             for(String app:VantWorkspace.APPS)result.add(new Tile(app,"app",appName(app),""));
             if(!view.getString("TerminalCode").isEmpty())
                 result.add(new Tile("terminal_info","system",label("terminal_info"),""));
@@ -477,57 +795,77 @@ final class VantScreen extends Screen {
     private void icon(GuiGraphics g,Tile tile,Window win,int x,int y){
         int w=iconWidth(),h=iconHeight();
         boolean hover=mx>=x&&mx<x+w&&my>=y&&my<y+h;
+        String glyph=tile.kind().equals("app")?tile.id():tile.kind();
+        drawDesktopIcon(g,font,glyph,Component.literal(tile.name()),x,y,w,h,hover);
+        tileTargets.add(new TileTarget(tile,win,x,y,w,h));
+    }
+
+    static void drawDesktopIcon(GuiGraphics g,net.minecraft.client.gui.Font font,String key,Component title,
+                                int x,int y,int w,int h,boolean hover){
         if(hover){
             g.fill(x,y,x+w,y+h,0x8B462A17);
             g.hLine(x+9,x+w-10,y+h-2,BORDER);
         }
-        String glyph=tile.kind().equals("app")?tile.id():tile.kind();
-        float size=switch(view.getInt("Density")){case 0->.82f;case 2->1.45f;default->1f;};
+        float size=2.25f;
         g.pose().pushPose();
-        g.pose().translate(x+w/2f-7*size,y+1,0);
+        g.pose().translate(x+w/2f-5.5f*size,y+1,0);
         g.pose().scale(size,size,1);
-        drawGlyph(g,glyph,0,0);
+        drawGlyph(g,key,0,0);
         g.pose().popPose();
-        var lines=font.split(Component.literal(tile.name()),w-2);
+        var lines=font.split(title,w-2);
         for(int i=0;i<Math.min(2,lines.size());i++)
-            g.drawCenteredString(font,lines.get(i),x+w/2,y+Math.round(20*size)+i*9,GOLD);
-        tileTargets.add(new TileTarget(tile,win,x,y,w,h));
+            g.drawCenteredString(font,lines.get(i),x+w/2,y+Math.round(12.5f*size)+i*9,GOLD);
     }
 
     private static final String[] DEPART_GLYPH={
-            "##############","#............#","#........#...#","#.........#..#","#..########..#",
-            "#.........#..#","#........#...#","#............#","##############"};
+            ".########..",".#......#..",".#...#..#..",".#...##.#..",".######.#..",".#...##.#..",
+            ".#...#..#..",".#......#..",".#......#..",".########..","..........."};
     private static final String[] FOLDER_GLYPH={
-            "######........","#....#########","#............#","##############",
-            "#............#","#............#","#............#","##############"};
+            "...........","####.......","#..#######.","#........#.","##########.","#........#.",
+            "#........#.","#........#.","#........#.","##########.","..........."};
     private static final String[] DRIVES_GLYPH={
-            "##############","#............#","#.####....##.#","#............#","##############",
-            "#............#","#.####....##.#","#............#","##############"};
+            ".#########.",".#.......#.",".#.##..#.#.",".#.......#.",".#########.",".#.......#.",
+            ".#.##..#.#.",".#.......#.",".#########.","...........","..........."};
     private static final String[] SHOP_GLYPH={
-            "##############","#............#","#.....##.....#","#.....##.....#","#...######...#",
-            "#.....##.....#","#.....##.....#","#............#","##############"};
-    private static final String[] DISC_GLYPH={
-            "##############","#.........##.#","#...######...#","#...#....#...#","#...#.##.#...#",
-            "#...#....#...#","#...######...#","#.##.........#","##############"};
-
+            "...#####...","...#...#...",".#########.",".#.......#.",".#...#...#.",".#...#...#.",
+            ".#.#####.#.",".#...#...#.",".#...#...#.",".#.......#.",".#########."};
     private static final String[] SETTINGS_GLYPH={
-            "##############","#.##.........#","#.##########.#","#............#","#........##..#",
-            "#.##########.#","#............#","#.#####......#","##############"};
+            "...........","###########","#..#......#","#..###....#","#..#......#","#......#..#",
+            "#....###..#","#......#..#","#..###....#","###########","..........."};
     private static final String[] PAINT_GLYPH={
-            "##############","#.#.#.#.#.#..#","#............#","#.....##.....#","#....####....#",
-            "#...##.......#","#..##........#","#............#","##############"};
+            ".#########.",".#.......#.",".#.....#.#.",".#....##.#.",".#...##..#.",".#..##...#.",
+            ".#.##....#.",".#.#.....#.",".#....##.#.",".#.......#.",".#########."};
     private static final String[] TRASH_GLYPH={
-            "....######....","##############","##############","..#.#.#.#.#...",
-            "..#.#.#.#.#...","..#.#.#.#.#...","..#.#.#.#.#...","..#########..."};
+            "...#####...","..##...##..",".#########.","..#.....#..","..#.#.#.#..","..#.#.#.#..",
+            "..#.#.#.#..","..#.#.#.#..","..#.....#..","..#######..","..........."};
     private static final String[] NOTE_GLYPH={
-            "..##########..","..#........#..","..#.######.#..","..#........#..",
-            "..#.######.#..","..#........#..","..#.####...#..","..##########.."};
+            ".######....",".#....##...",".#....###..",".#......#..",".#.####.#..",".#......#..",
+            ".#.####.#..",".#......#..",".#.###..#..",".#......#..",".########.."};
+    private static final String[] DISC_GLYPH={
+            "...#####...","..#.....#..",".#.......#.","#.........#","#...###...#","#...#.#...#",
+            "#...###...#","#.........#",".#.......#.","..#.....#..","...#####..."};
+    private static final String[] MUSIC_GLYPH={
+            ".....####..",".....#..#..",".....#..#..",".....#..#..",".....#..#..",".....#..#..",
+            "...###..#..","..####..#..","..###.###..","......###..","..........."};
+    private static final String[] RADIO_GLYPH={
+            ".........#.","........#..","..######...","..#....#...","..#.##.#...","..#....#...",
+            "..#.##.#...","..#....#...","..#.##.#...","..#....#...","..######..."};
+    private static final String[] GROUP_GLYPH={
+            "..##...##..",".#..#.#..#.",".#..#.#..#.","..##...##..","...........","..##...##..",
+            ".#..#.#..#.","#....#....#","#....#....#","#####.#####","..........."};
+    private static final String[] MAP_GLYPH={
+            "..##...##..",".#..###..#.","#...#.#...#","#...#.#...#","#.#.#.#...#","#.#.#.#.#.#",
+            "#...#.#.#.#","#...#.#...#","#...#.#...#",".###...###.","..........."};
 
-    private void drawGlyph(GuiGraphics g,String key,int x,int y){
+    static void drawGlyph(GuiGraphics g,String key,int x,int y){
         String[] pixels=switch(key){
             case "depart","veot_send"->DEPART_GLYPH;
+            case "music"->MUSIC_GLYPH;
+            case "radio"->RADIO_GLYPH;
+            case "group"->GROUP_GLYPH;
+            case "map"->MAP_GLYPH;
             case "terrain"->FOLDER_GLYPH;
-            case "disks","veot_connect"->DRIVES_GLYPH;
+            case "disks","connect","veot_connect","wallet","firmware","upgrades"->DRIVES_GLYPH;
             case "shop"->SHOP_GLYPH;
             case "settings","veot_settings"->SETTINGS_GLYPH;
             case "paint","picture"->PAINT_GLYPH;
@@ -536,18 +874,17 @@ final class VantScreen extends Screen {
             case "note","system","veot_public"->NOTE_GLYPH;
             default->DISC_GLYPH;
         };
-        g.fill(x-2,y+2,x+18,y+18,0x80381509);
+        g.fill(x-1,y,x+13,y+13,0x80381509);
         for(int row=0;row<pixels.length;row++){
             for(int col=0;col<pixels[row].length();col++){
                 if(pixels[row].charAt(col)!='#')continue;
-                g.fill(x+col+1,y+row*2+2,x+col+2,y+row*2+4,BORDER);
-                g.fill(x+col,y+row*2+1,x+col+1,y+row*2+3,GOLD);
+                g.fill(x+col+1,y+row+2,x+col+2,y+row+3,BORDER);
+                g.fill(x+col,y+row+1,x+col+1,y+row+2,GOLD);
             }
         }
     }
 
-    private void drawWindow(GuiGraphics g,Window win,boolean active){
-        int x=win.x,y=win.y,w=win.w,h=win.h;
+    static void drawWindowFrame(GuiGraphics g,int x,int y,int w,int h,boolean active){
         int trim=active?GOLD:BORDER;
         g.fill(x+3,y+5,x+w+5,y+h+5,0xAA000000);
         g.fillGradient(x+1,y+1,x+w-1,y+h-1,TITLE,PANEL);
@@ -556,20 +893,19 @@ final class VantScreen extends Screen {
         g.renderOutline(x,y,w,h,trim);
         g.hLine(x+1,x+w-2,y+19,trim);
         g.fill(x+7,y+6,x+9,y+13,trim);
-        text(g,windowTitle(win),x+14,y+6,active?PALE:DIM,w-65);
+    }
+
+    private void drawWindow(GuiGraphics g,Window win,boolean active){
+        int x=win.x,y=win.y,w=win.w,h=win.h;
+        drawWindowFrame(g,x,y,w,h,active);
+        text(g,windowTitle(win),x+14,y+6,active?PALE:DIM,w-39);
         if(win.id.equals("progress"))button(g,win,x+w-23,y+2,17,"_",false,this::hideProgress);
         else button(g,win,x+w-23,y+2,17,"X",false,()->closeWindow(win));
-        if(resizable(win)){
-            button(g,win,x+w-46,y+2,19,win.restore==null?"[ ]":"<>",false,()->maximize(win));
-            if(win.restore==null){
-                for(int i=0;i<3;i++)g.hLine(x+w-4-i*2,x+w-3,y+h-4-i*2,BORDER);
-                hits.add(new Hit(win,x+w-10,y+h-10,10,10,
-                        ()->resizeDrag=new ResizeDrag(win,mx,my,win.w,win.h)));
-            }
-        }
         clip(g,win.x+1,win.y+20,win.x+win.w-1,win.y+win.h-1);
         switch(win.id){
             case "depart"->depart(g,win);
+            case "bunker"->bunker(g,win);
+            case "connect"->connection(g,win,false);
             case "terrain"->terrain(g,win);
             case "disks"->disks(g,win);
             case "write"->writeDisk(g,win);
@@ -580,13 +916,17 @@ final class VantScreen extends Screen {
             case "result"->result(g,win);
             case "settings"->settings(g,win);
             case "paint"->paintHome(g,win);
+            case "music"->music(g,win);
             case "trash"->trash(g,win);
             case "workspace_form"->form(g,win);
             case "inspect"->inspect(g,win);
+            case "vpft_link"->deviceFolder(g,win);
+            case "vpft_upload"->deviceUpload(g,win);
             case "terminal_info"->terminalInfo(g,win);
             case "journal"->journal(g,win);
+            case "dispatch_zone"->departureZone(g,win);
             case "veot_send"->veotDispatch(g,win);
-            case "veot_connect"->veotConnect(g,win);
+            case "veot_connect"->connection(g,win,true);
             case "veot_public"->veotPublic(g,win);
             case "veot_settings"->veotSettings(g,win);
             case "veot_codes"->veotCodes(g,win);
@@ -621,7 +961,7 @@ final class VantScreen extends Screen {
 
     private void removeAppWindows(String app){
         switch(app){
-            case "settings"->windows.remove("journal");
+            case "settings"->{windows.remove("journal");windows.remove("dispatch_zone");}
             case "shop"->windows.remove("cart");
             case "disks"->windows.remove("write");
             case "paint"->windows.keySet().removeIf(key->key.startsWith("draw-"));
@@ -658,23 +998,60 @@ final class VantScreen extends Screen {
 
     private void settings(GuiGraphics g,Window win){
         int x=win.x+10,y=win.y+26,w=win.w-20;
-        text(g,label("density"),x,y,GOLD,w);
-        String[] scales={"density_small","density_normal","density_large"};
-        int span=(w-8)/3;
-        for(int i=0;i<scales.length;i++){
-            int density=i;
-            button(g,win,x+i*(span+4),y+14,span,label(scales[i]),view.getInt("Density")==i,
-                    ()->desk("density",tag->tag.putInt("Value",density)));
-        }
-        button(g,win,x,y+38,w,label("sort_icons"),false,()->{
+        button(g,win,x,y,w,label("sort_icons"),false,()->{
             icons.clear();desktopScroll=0;
             desk("sort",tag->{});
         });
-        button(g,win,x,y+58,w,label(view.getCompound("Protected").getBoolean("desktop")?"change_password":"set_desktop_password"),
+        button(g,win,x,y+20,w,label(view.getCompound("Protected").getBoolean("desktop")?"change_password":"set_desktop_password"),
                 false,()->passwordForm(new Tile("desktop","app",label("desktop_password"),"")));
-        button(g,win,x,y+78,w,label("journal"),false,()->openRaw("journal"));
+        button(g,win,x,y+40,w,label("journal"),false,()->openRaw("journal"));
+        button(g,win,x,y+60,w,label("dispatch_zone"),false,()->openRaw("dispatch_zone"));
+        if(view.getBoolean("CanDetachCell"))
+            button(g,win,x,y+80,w,label("cell_release_title"),false,()->send("cell_release_arm",tag->{}));
         if(!view.getString("Wallpaper").isEmpty())
-            button(g,win,x,y+98,w,label("clear_wallpaper"),false,()->desk("wallpaper",tag->tag.putString("Id","")));
+            button(g,win,x,y+(view.getBoolean("CanDetachCell")?100:80),w,label("clear_wallpaper"),false,
+                    ()->desk("wallpaper",tag->tag.putString("Id","")));
+    }
+
+    private void departureZone(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+26,w=win.w-20,span=(w-8)/3;
+        String[] keys={"ZoneWidth","ZoneDepth","ZoneHeight"};
+        String[] captions={"dispatch_width","dispatch_depth","dispatch_height"};
+        text(g,label("dispatch_zone_help"),x,y,DIM,w);
+        EditBox[] fields=new EditBox[3];
+        for(int i=0;i<fields.length;i++){
+            int left=x+i*(span+4);
+            var field=input(g,win,keys[i],left,y+30,span,"",2);
+            if(!win.inputs.containsKey(keys[i]+"Initial")){
+                field.setValue(Integer.toString(view.getInt(keys[i])));
+                win.inputs.put(keys[i]+"Initial",field);
+            }
+            text(g,label(captions[i]),left,y+20,GOLD,span);
+            fields[i]=field;
+        }
+        if(!win.zoneInitialized){win.zoneInitialized=true;win.zoneVisible=view.getBoolean("ShowZone");}
+        button(g,win,x,y+54,w,label(win.zoneVisible?"dispatch_outline_on":"dispatch_outline_off"),win.zoneVisible,
+                ()->win.zoneVisible=!win.zoneVisible);
+        button(g,win,x,win.y+win.h-23,w,label("save"),false,()->send("departure_zone",tag->{
+            tag.putInt("ZoneWidth",number(fields[0]));tag.putInt("ZoneDepth",number(fields[1]));
+            tag.putInt("ZoneHeight",number(fields[2]));tag.putBoolean("ShowZone",win.zoneVisible);
+        }));
+    }
+
+    private void bunker(GuiGraphics g,Window win){
+        int x=win.x+12,y=win.y+28,w=win.w-24;
+        text(g,label(view.getBoolean("BunkerDimension")?"bunker_local":"bunker_remote"),x,y,GOLD,w);
+        text(g,view.getBoolean("CellInstalled")?label("bunker_energy",view.getInt("CellEnergy"),EnergyCell.CAPACITY)
+                :label("bunker_no_cell"),x,y+20,PALE,w);
+        int charge=Math.clamp(view.getInt("CellEnergy"),0,EnergyCell.CAPACITY);
+        g.fill(x,y+34,x+w,y+39,BLACK);
+        g.fill(x,y+34,x+w*charge/EnergyCell.CAPACITY,y+39,GOLD);
+        text(g,label("bunker_modules",view.getInt("ConnectedModules")),x,y+50,PALE,w);
+        int capacity=view.getInt("StorageCapacity");
+        if(capacity>0){
+            text(g,label("storage.stored_energy",view.getInt("StoredEnergy"),capacity),x,y+66,PALE,w);
+            text(g,label("storage.grid_energy",view.getInt("GridEnergy")),x,y+82,DIM,w);
+        }
     }
 
     private void terminalInfo(GuiGraphics g,Window win){
@@ -855,8 +1232,177 @@ final class VantScreen extends Screen {
             case "folder"->folderWindow(g,win,id);
             case "note"->note(g,win,id,data);
             case "picture"->picture(g,win,id,data,drawing);
+            case "wallet"->wallet(g,win,data);
+            case "firmware","upgrades","route"->document(g,win,id,data);
+            case "music"->{track=id;music(g,win);}
             default->text(g,label("desktop_missing"),win.x+9,win.y+29,DIM,win.w-18);
         }
+    }
+
+    private static boolean deviceCompatible(String kind){
+        return Set.of("firmware","note","picture","music").contains(kind);
+    }
+
+    private void deviceFolder(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+28,w=win.w-20;
+        if(!view.getBoolean("VpftLinked")){
+            text(g,label("port_required"),x,y,DIM,w);
+            return;
+        }
+        boolean drop=draggingTile!=null&&deviceCompatible(draggingTile.kind())&&win.at(mx,my);
+        g.fill(x,y,x+w,y+30,drop?TITLE:BLACK);
+        g.renderOutline(x,y,w,30,drop?GOLD:BORDER);
+        text(g,label("drop_firmware"),x+7,y+11,drop?GOLD:PALE,w-14);
+        var entries=rows("DeviceFiles");
+        int capacity=Math.max(1,(win.h-108)/18);
+        page(g,win,entries.size(),capacity);
+        for(int i=0;i<capacity&&i+win.page*capacity<entries.size();i++){
+            var row=entries.getCompound(i+win.page*capacity);
+            int next=y+37+i*18;
+            String folder=switch(row.getString("Kind")){
+                case "firmware"->label("firmware");
+                case "music"->label("music");
+                default->label("vpft_records");
+            };
+            text(g,row.getString("Name"),x,next,PALE,w-94);
+            if(row.getString("Kind").equals("music"))
+                button(g,win,x+w-90,next-3,90,label("copy_from_device_short"),false,
+                        ()->send("get_device_file",tag->tag.putString("Id",row.getString("Id"))));
+            else text(g,folder,x+w-90,next,DIM,90);
+        }
+        button(g,win,x+w-123,win.y+win.h-22,123,label("vpft_choose_file"),false,()->openRaw("vpft_upload"));
+    }
+
+    private void deviceUpload(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+28,w=win.w-20;
+        if(!view.getBoolean("VpftLinked")){text(g,label("port_required"),x,y,DIM,w);return;}
+        var nodes=view.getCompound("Nodes");
+        var files=nodes.getAllKeys().stream().filter(id->deviceCompatible(nodes.getCompound(id).getString("Kind")))
+                .sorted(java.util.Comparator.comparing(id->nodes.getCompound(id).getString("Name"))).toList();
+        if(files.isEmpty())text(g,label("vpft_no_files"),x,y,DIM,w);
+        int capacity=Math.max(1,(win.h-58)/18);
+        page(g,win,files.size(),capacity);
+        for(int i=0;i<capacity&&i+win.page*capacity<files.size();i++){
+            String id=files.get(i+win.page*capacity);
+            button(g,win,x,y+i*18,w,nodes.getCompound(id).getString("Name"),false,()->install(id));
+        }
+    }
+
+    private void music(GuiGraphics g,Window win){
+        int x=win.x+10,y=win.y+26,w=win.w-20;
+        var stored=view.getCompound("Nodes");
+        var tracks=stored.getAllKeys().stream().sorted().filter(id->stored.getCompound(id).getString("Kind").equals("music"))
+                .map(id->new Tile(id,"music",stored.getCompound(id).getString("Name"),"")).toList();
+        if(!node(track).getString("Kind").equals("music")&&!tracks.isEmpty())track=tracks.getFirst().id();
+        text(g,node(track).getString("Name"),x,y,GOLD,w);
+        button(g,win,x,y+16,70,label("prev_track"),false,()->stepTrack(tracks,-1));
+        button(g,win,x+74,y+16,70,label("next_track"),false,()->stepTrack(tracks,1));
+        if(!track.isEmpty())button(g,win,x+148,y+16,w-148,label("playlist"),musicQueue.contains(track),
+                ()->{if(!musicQueue.remove(track))musicQueue.add(track);});
+        int span=(w-8)/3;
+        button(g,win,x,y+35,span,label("play"),true,()->play(false,0));
+        button(g,win,x+span+4,y+35,span,label("stop"),false,()->play(true,0));
+        button(g,win,x+2*(span+4),y+35,span,label("repeat"),musicRepeat,()->musicRepeat=!musicRepeat);
+        button(g,win,x,y+54,span,"−",false,()->changeVolume(-5));
+        text(g,musicVolume+"%",x+span+4,y+58,GOLD,span);
+        button(g,win,x+2*(span+4),y+54,span,"+",false,()->changeVolume(5));
+        var seek=input(g,win,"seek",x,y+73,span,label("seconds"),4);
+        button(g,win,x+span+4,y+73,w-span-4,label("seek"),false,()->play(false,number(seek)*20));
+        button(g,win,x,y+96,w,label(choosingTrack?"track_converting":uploadAudio!=null?"track_uploading":"track_import"),false,this::selectTrackFile);
+        if(minecraft.player!=null&&minecraft.player.hasPermissions(2)&&win.h>=188){
+            var name=input(g,win,"track_name",x,y+116,w,label("disk_name"),44);
+            var id=input(g,win,"track_event",x,y+135,w,label("sound_event"),100);
+            var seconds=input(g,win,"track_duration",x,y+154,span,label("seconds"),4);
+            button(g,win,x+span+4,y+154,w-span-4,label("add_track"),false,()->send("track_add",tag->{
+                tag.putString("Name",name.getValue());tag.putString("Sound",id.getValue());tag.putInt("Seconds",number(seconds));
+            }));
+        }
+    }
+
+    private void selectTrackFile(){
+        if(choosingTrack||uploadAudio!=null)return;
+        var client=Minecraft.getInstance();
+        startTrackImport(VantTrackPicker.choose(client.gameDirectory.toPath(),label("track_import")));
+    }
+
+    @Override public void onFilesDrop(List<java.nio.file.Path> files){
+        if(!veot()&&windows.containsKey("music")&&!choosingTrack&&uploadAudio==null&&files.size()==1)
+            startTrackImport(VantTrackPicker.importFile(Minecraft.getInstance().gameDirectory.toPath(),files.getFirst()));
+    }
+
+    private void startTrackImport(java.util.concurrent.CompletableFuture<VantTrackPicker.Track> task){
+        choosingTrack=true;
+        var client=Minecraft.getInstance();
+        task.whenComplete((selected,error)->client.execute(()->{
+            choosingTrack=false;
+            if(client.screen!=this)return;
+            if(error!=null){
+                status=error.getCause() instanceof java.io.FileNotFoundException?"track_ffmpeg":"track_invalid";
+                statusAt=Util.getMillis();
+                return;
+            }
+            if(selected==null)return;
+            uploadAudio=selected.audio();
+            uploadOffset=0;
+            send("track_upload",tag->{tag.putBoolean("Begin",true);tag.putString("Name",selected.name());tag.putInt("Length",uploadAudio.length);});
+        }));
+    }
+
+    private void stepTrack(List<Tile> tracks,int delta){
+        if(tracks.isEmpty())return;
+        int index=0;
+        for(int i=0;i<tracks.size();i++)if(tracks.get(i).id().equals(track)){index=i;break;}
+        track=tracks.get(Math.floorMod(index+delta,tracks.size())).id();
+    }
+
+    private void changeVolume(int delta){
+        musicVolume=Math.clamp(musicVolume+delta,0,100);
+        send("music",tag->{tag.putInt("Volume",musicVolume);tag.putBoolean("Adjust",true);});
+    }
+
+    private void play(boolean stop,int seek){
+        send("music",tag->{tag.putString("Id",track);tag.putInt("Volume",musicVolume);tag.putInt("Seek",seek);
+            tag.putBoolean("Repeat",musicRepeat);tag.putBoolean("Stop",stop);tag.put("Queue",strings(musicQueue));});
+    }
+
+    private void document(GuiGraphics g,Window win,String id,CompoundTag data){
+        int x=win.x+10,y=win.y+28,w=win.w-20;
+        String kind=data.getString("Kind");
+        if(kind.equals("route")){
+            var route=data.getCompound("Route");
+            text(g,route.getString("Name"),x,y,GOLD,w);
+            text(g,route.getString("Path"),x,y+15,DIM,w);
+            button(g,win,x,y+34,w,label("copy_path"),false,()->minecraft.keyboardHandler.setClipboard(route.getString("Path")));
+            return;
+        }
+        var entries=data.getList("Items",Tag.TAG_STRING);
+        int cap=Math.max(1,(win.h-89)/16);
+        page(g,win,entries.size(),cap);
+        for(int i=0;i<cap&&win.page*cap+i<entries.size();i++){
+            String value=entries.getString(win.page*cap+i);
+            text(g,kind.equals("firmware")?label("firmware_"+value):productName(value),x,y+i*16,GOLD,w);
+        }
+        if(kind.equals("firmware")&&view.getBoolean("VpftLinked"))
+            button(g,win,x+98,win.y+win.h-24,w-98,label("install_firmware"),true,()->install(id));
+    }
+
+    private void wallet(GuiGraphics g,Window win,CompoundTag file){
+        int x=win.x+10,y=win.y+28,w=win.w-20;
+        String code=file.getString("Wallet");
+        text(g,code,x,y,GOLD,w);
+        text(g,label("disk_value",view.getCompound("Balances").getInt(code)),x,y+15,PALE,w);
+        var target=input(g,win,"wallet_target",x,y+31,w,label("wallet_target"),20);
+        var amount=input(g,win,"wallet_amount",x,y+49,w,label("amount"),5);
+        button(g,win,x,y+70,w,label("transfer"),true,()->send("wallet_transfer",tag->{
+            tag.putString("From",code);tag.putString("To",target.getValue().strip().toUpperCase(java.util.Locale.ROOT));tag.putInt("Value",number(amount));
+        }));
+        button(g,win,x,y+89,w,label("fund"),false,()->send("wallet_transfer",tag->{
+            tag.putString("To",code);tag.putInt("Value",number(amount));
+        }));
+    }
+
+    private void install(String id){
+        send("install_vpft",tag->tag.putString("Id",id));
     }
 
     private void folderWindow(GuiGraphics g,Window win,String id){
@@ -1016,31 +1562,35 @@ final class VantScreen extends Screen {
         if(x>=0&&y>=0&&x<win.grid.width()&&y<win.grid.height())win.art[y*win.grid.width()+x]=(byte)color;
     }
 
+    private void copyFile(Tile source,String mount){
+        if(!node(source.id()).isEmpty()&&!source.kind().equals("folder")){
+            icons.remove(source.layout());
+            send("copy_file",tag->{tag.putString("Id",source.id());tag.putString("Mount",mount);});
+        }
+    }
+
     private void inspect(GuiGraphics g,Window win){
         var drive=view.getCompound("Inspect");
         int x=win.x+10,y=win.y+27,w=win.w-20;
         if(!drive.getString("Mount").equals(inspected)){text(g,label("reading_disc"),x,y,DIM,w);return;}
         text(g,drive.getString("Name"),x,y,GOLD,w);
-        if(drive.getBoolean("Credit")){
-            text(g,label("disk_value",drive.getInt("Value")),x,y+16,PALE,w);
-            return;
-        }
         text(g,label("disk_size",drive.getInt("Size"),Vant.MAX_SIZE),x,y+16,PALE,w);
-        var contents=new ArrayList<String>();
-        for(Tag raw:drive.getList("Files",Tag.TAG_COMPOUND)){
-            var file=(CompoundTag)raw;
-            contents.add(folderName(file.getString("Folder"))+" / "+file.getString("Name"));
+        var entries=drive.getList("Entries",Tag.TAG_COMPOUND);
+        if(entries.isEmpty())text(g,label("blank_disc"),x,y+32,DIM,w);
+        int cap=Math.max(1,(win.h-83)/17);
+        page(g,win,entries.size(),cap);
+        for(int i=0;i<cap&&i+win.page*cap<entries.size();i++){
+            var entry=entries.getCompound(i+win.page*cap);
+            int next=y+32+i*17;
+            drawGlyph(g,entry.getString("Kind"),x,next-1);
+            text(g,entry.getString("Name"),x+21,next,PALE,w-21);
         }
-        for(Tag raw:drive.getList("Products",Tag.TAG_STRING))contents.add("+ "+productName(raw.getAsString()));
-        if(contents.isEmpty())text(g,label("blank_disc"),x,y+32,DIM,w);
-        int cap=Math.max(1,(win.h-83)/12);
-        page(g,win,contents.size(),cap);
-        for(int i=0;i<cap&&i+win.page*cap<contents.size();i++)text(g,contents.get(i+win.page*cap),x,y+32+i*12,PALE,w);
     }
 
     private void launch(Tile tile){
         if(tile.kind().equals("app"))open(tile.id());
         else if(tile.kind().equals("system"))openRaw("terminal_info");
+        else if(tile.kind().equals("port"))openRaw("vpft_link");
         else if(tile.kind().equals("disc")){
             inspected=tile.id();
             send("inspect",tag->tag.putString("Id",inspected));
@@ -1057,7 +1607,7 @@ final class VantScreen extends Screen {
     private void tileMenu(Tile tile,int x,int y){
         var entries=new ArrayList<Entry>();
         entries.add(new Entry(label("open_file"),()->launch(tile)));
-        if(tile.kind().equals("system")){
+        if(tile.kind().equals("system")||tile.kind().equals("port")){
             screenMenu(x,y,entries);
             return;
         }
@@ -1135,15 +1685,15 @@ final class VantScreen extends Screen {
         else button(g,win,x,win.y+win.h-23,w,label("veot_connect"),false,()->open("veot_connect"));
     }
 
-    private void veotConnect(GuiGraphics g,Window win){
+    private void connection(GuiGraphics g,Window win,boolean lift){
         int x=win.x+10,y=win.y+25,w=win.w-20;
         var target=view.getIntArray("Signal");
         if(view.getBoolean("Broken")||target.length!=3){
-            text(g,label(view.getBoolean("Broken")?"veot_broken":"veot_need_code"),x,y+6,RED,w);
+            text(g,label(view.getBoolean("Broken")?"veot_broken":lift?"veot_need_code":"dispatch_need_location"),x,y+6,RED,w);
             return;
         }
         int graphH=Math.clamp(win.h-132,28,90);
-        text(g,view.getString("Code"),x,y,GOLD,w);
+        text(g,view.getString(lift?"Code":"DispatchPath"),x,y,GOLD,w);
         int gy=y+13,span=(w-8)/3;
         g.fill(x,gy,x+w,gy+graphH,BLACK);
         g.renderOutline(x,gy,w,graphH,BORDER);
@@ -1158,7 +1708,7 @@ final class VantScreen extends Screen {
             String[] labels={"veot_frequency","veot_phase","veot_gain"};
             for(int i=0;i<3;i++){
                 int index=i,sx=x+i*(span+4);
-                int max=Veot.LIMITS[i]-1;
+                int max=UesSignal.LIMITS[i]-1;
                 g.fill(sx,rowY,sx+span,rowY+18,BLACK);
                 g.renderOutline(sx,rowY,span,18,BORDER);
                 g.fill(sx+1,rowY+14,sx+1+(span-2)*veotTune[i]/max,rowY+17,GOLD);
@@ -1170,30 +1720,31 @@ final class VantScreen extends Screen {
             }
             text(g,label("veot_match_hint"),x,rowY+24,DIM,w);
             button(g,win,x,win.y+win.h-23,w,label("veot_lock_signal"),true,
-                    ()->send("veot_tune",tag->tag.putIntArray("Values",veotTune.clone())));
+                    ()->send(lift?"veot_tune":"tune_depart",tag->tag.putIntArray("Values",veotTune.clone())));
         }else if(holding){
             long left=veotRemaining("Calibration");
             text(g,label("veot_stabilizing",time(left)),x,rowY+5,GOLD,w);
             g.fill(x,rowY+19,x+w,rowY+26,BLACK);
-            g.fill(x,rowY+19,x+(int)((Veot.HOLD_TICKS-left)*w/Veot.HOLD_TICKS),rowY+26,GOLD);
+            g.fill(x,rowY+19,x+(int)((UesSignal.HOLD_TICKS-left)*w/UesSignal.HOLD_TICKS),rowY+26,GOLD);
             g.renderOutline(x,rowY+19,w,7,BORDER);
         }else{
             text(g,label("veot_calibrated"),x,rowY+5,GOLD,w);
-            button(g,win,x,win.y+win.h-23,w,label("veot_send"),false,()->open("veot_send"));
+            String dispatch=lift?"veot_send":"depart";
+            button(g,win,x,win.y+win.h-23,w,label(dispatch),false,()->open(dispatch));
         }
     }
 
     private void setVeotSlider(int x){
         var slider=veotSlider;
-        int maximum=Veot.LIMITS[slider.index()]-1;
+        int maximum=UesSignal.LIMITS[slider.index()]-1;
         veotTune[slider.index()]=Math.clamp(Math.round((x-slider.x())*maximum/(float)Math.max(1,slider.width()-1)),0,maximum);
     }
 
-    private static void plot(GuiGraphics g,int[] values,int x,int y,int w,int h,int color,boolean dashed){
+    static void plot(GuiGraphics g,int[] values,int x,int y,int w,int h,int color,boolean dashed){
         int prior=y+h/2;
         for(int i=0;i<w;i++){
             double position=i/(double)Math.max(1,w-1);
-            double angle=2*Math.PI*(position*(1.15+values[0]*.155)+values[1]/(double)Veot.LIMITS[1]);
+            double angle=2*Math.PI*(position*(1.15+values[0]*.155)+values[1]/(double)UesSignal.LIMITS[1]);
             double height=Math.sin(angle)*(.24+values[2]*.039)+.14*Math.sin(angle*2.7+.3);
             int next=y+h/2+(int)Math.round(height*h*.51);
             if(i>0&&(!dashed||i%8<5))g.vLine(x+i,Math.min(prior,next)-1,Math.max(prior,next)+1,color);
@@ -1328,17 +1879,33 @@ final class VantScreen extends Screen {
         int x=win.x+9,y=win.y+27,w=win.w-18;
         text(g,label("path"),x,y,GOLD,w);
         EditBox route=input(g,win,"path",x,y+15,w,"",160);
+        String selected=view.getString("DispatchPath");
+        if(!win.inputs.containsKey("path_initialized")){
+            if(route.getValue().isBlank())route.setValue(selected);
+            win.inputs.put("path_initialized",route);
+        }
         String path=route.getValue().strip();
         CompoundTag chosen=rows("Routes").stream().map(raw->(CompoundTag)raw)
                 .filter(row->row.getString("Path").equals(path)).findFirst().orElse(null);
-        text(g,chosen==null?label(path.isEmpty()?"path_help":"invalid_path"):chosen.getString("Name"),x,y+39,chosen==null?DIM:PALE,w);
+        text(g,chosen==null?label(path.isEmpty()?"path_help":"invalid_path"):chosen.getString("Name"),x,y+38,chosen==null?DIM:PALE,w);
+        int split=(w-4)/2;
         if(chosen!=null){
             String price=chosen.getInt("Price")==0?label("free"):
                     label("travel_cost",chosen.getInt("Price"),itemName(chosen.getString("PriceItem")));
-            text(g,price,x,y+55,DIM,w);
-            button(g,win,x,y+72,w,label("launch"),true,()->send("depart",tag->tag.putString("Path",path)));
+            text(g,price,x,y+53,DIM,w);
+            if(path.equals(selected)){
+                text(g,label(view.getBoolean("Calibrated")?"veot_calibrated":"dispatch_tune_first"),x,y+68,DIM,w);
+                if(view.getBoolean("Calibrated")){
+                    text(g,label("dispatch_riders",view.getInt("DispatchRiders")),x,y+81,GOLD,w);
+                    button(g,win,x,y+96,w,label("dispatch_launch"),true,()->send("depart",tag->tag.putString("Path",path)));
+                }else button(g,win,x,y+88,w,label("connect"),false,()->open("connect"));
+            }else button(g,win,x,y+70,w,label("dispatch_select"),true,()->{
+                send("prepare_depart",tag->tag.putString("Path",path));
+                open("connect");
+            });
         }
-        button(g,win,x,win.y+win.h-22,w,label("terrain"),false,()->open("terrain"));
+        button(g,win,x,win.y+win.h-22,split,label("terrain"),false,()->open("terrain"));
+        button(g,win,x+split+4,win.y+win.h-22,split,label("connect"),false,()->open("connect"));
     }
 
     private static String folderName(String name){return name.equals("ungrouped")?label("ungrouped"):name;}
@@ -1388,6 +1955,7 @@ final class VantScreen extends Screen {
         String title=switch(operation){
             case "scan"->label("scanning",view.getInt("ScanCount"));
             case "eject"->label("ejecting",time(remaining));
+            case "copy"->label("moving_file");
             default->label("writing",time(remaining));
         };
         text(g,title,x,y,GOLD,w);
@@ -1408,10 +1976,13 @@ final class VantScreen extends Screen {
         String description=switch(result){
             case "scanned"->label(resultCount==0?"scan_none":"scan_done",resultCount);
             case "written"->label("write_done",resultName);
+            case "file_copied"->label("file_copied");
+            case "file_moved"->label("file_moved");
             case "ejected"->label("eject_done",resultName);
+            case "eject_ready"->label("eject_ready");
             default->label(result);
         };
-        boolean success=result.equals("scanned")||result.equals("written")||result.equals("ejected");
+        boolean success=result.equals("scanned")||result.equals("written")||result.equals("ejected")||result.equals("eject_ready")||result.equals("file_copied")||result.equals("file_moved");
         text(g,label(success?"success":"failure"),x,y,success?GOLD:RED,w);
         int lineY=y+15;
         for(var line:font.split(net.minecraft.network.chat.Component.literal(description),w)){
@@ -1441,19 +2012,11 @@ final class VantScreen extends Screen {
         if(disk<0){text(g,label("pick_disk"),dx,y+4,DIM,dw);return;}
         var drive=drives.getCompound(disk);
         text(g,drive.getString("Name"),dx,y+3,GOLD,dw);
-        if(drive.getBoolean("Credit")){
-            text(g,label("disk_value",drive.getInt("Value")),dx,y+21,PALE,dw);
-            var amount=input(g,win,"amount",dx,y+29,dw,label("amount"),5);
-            button(g,win,dx,y+47,dw,label("fund"),false,()->diskAction("fund",disk,number(amount),0));
-            var source=input(g,win,"source",dx,y+65,dw,label("from_disk"),2);
-            button(g,win,dx,y+83,dw,label("transfer"),false,()->diskAction("transfer",disk,number(amount),number(source)-1));
-        }else{
-            text(g,drive.getInt("Size")==0?label("blank_disc"):label("disk_size",drive.getInt("Size"),Vant.MAX_SIZE),dx,y+22,DIM,dw);
-            if(drive.getInt("Size")>0)button(g,win,dx,y+40,dw,label("write"),false,()->{
-                writeSlot=disk;writeId=drive.getString("Id");
-                open("write");windows.get("write").page=0;
-            });
-        }
+        text(g,drive.getInt("Size")==0?label("blank_disc"):label("disk_size",drive.getInt("Size"),Vant.MAX_SIZE),dx,y+22,DIM,dw);
+        if(drive.getInt("Size")>0)button(g,win,dx,y+40,dw,label("extract"),false,()->{
+            writeSlot=disk;writeId=drive.getString("Mount");
+            open("write");windows.get("write").page=0;
+        });
         button(g,win,dx,win.y+win.h-23,dw,label("eject"),false,()->diskAction("eject",disk,0,0));
     }
 
@@ -1464,22 +2027,18 @@ final class VantScreen extends Screen {
         int x=win.x+9,y=win.y+27,w=win.w-18;
         if(writeSlot<0||writeSlot>=rows("Disks").size())return;
         var row=rows("Disks").getCompound(writeSlot);
-        if(row.getBoolean("Credit")||!row.getString("Id").equals(writeId)){
+        if(!row.getString("Mount").equals(writeId)){
             text(g,label("invalid_disk"),x,y,RED,w);
             return;
         }
         text(g,row.getString("Name"),x,y,GOLD,w);
         text(g,label("disk_size",row.getInt("Size"),Vant.MAX_SIZE),x,y+14,DIM,w);
         var contents=new ArrayList<String>();
-        for(Tag raw:row.getList("Files",Tag.TAG_COMPOUND)){
-            var file=(CompoundTag)raw;
-            contents.add(folderName(file.getString("Folder"))+" / "+file.getString("Name"));
-        }
-        for(Tag raw:row.getList("Products",Tag.TAG_STRING))contents.add("+ "+productName(raw.getAsString()));
+        for(Tag raw:row.getList("Entries",Tag.TAG_COMPOUND))contents.add(((CompoundTag)raw).getString("Name"));
         int perPage=Math.max(1,(win.h-104)/11);
         for(int i=0;i<perPage&&i+win.page*perPage<contents.size();i++)
             text(g,contents.get(i+win.page*perPage),x,y+30+i*11,PALE,w);
-        text(g,label("consumed"),x,win.y+win.h-40,RED,w);
+        text(g,label("moves_to_desktop"),x,win.y+win.h-40,DIM,w);
         page(g,win,contents.size(),perPage);
         button(g,win,x+103,win.y+win.h-22,win.w-121,label("confirm_write"),true,()->{
             if(!busy()){diskAction("write",writeSlot,0,0);closeWindow(win);}
@@ -1532,6 +2091,7 @@ final class VantScreen extends Screen {
                 lineY+=10;
             }
         }
+        if(row.getBoolean("Retired")){text(g,label("retired_upgrade"),dx,win.y+win.h-19,DIM,dw);return;}
         button(g,win,dx,win.y+win.h-21,dw,label(cart.contains(product)?"remove_cart":"add_cart"),cart.contains(product),()->{
             if(!cart.remove(product))cart.add(product);
         });
@@ -1563,7 +2123,7 @@ final class VantScreen extends Screen {
     }
 
     private void editor(GuiGraphics g,Window win){
-        int x=win.x+9,y=win.y+26,w=win.w-18, tab=(w-9)/4;
+        int x=win.x+9,y=win.y+26,w=win.w-18, tab=(w-12)/MODES.length;
         var name=input(g,win,"name",x,y,w,label("disk_name"),48);
         for(int i=0;i<MODES.length;i++){
             int mode=i;
@@ -1572,6 +2132,13 @@ final class VantScreen extends Screen {
         var amount=edit(win,"credits",label("amount"),5);
         if(adminMode==3){
             input(g,win,"credits",x,y+43,w,label("credit_limit",Vant.CAPACITY),5);
+            button(g,win,x,y+66,w,label("include_wallet"),adminWallet,()->adminWallet=!adminWallet);
+        }else if(adminMode==4){
+            for(int i=0;i<VantFiles.FIRMWARE.size();i++){
+                String id=VantFiles.FIRMWARE.get(i);
+                button(g,win,x,y+42+i*19,w,label("firmware_"+id),adminFirmware.contains(id),
+                        ()->{if(!adminFirmware.remove(id))adminFirmware.add(id);});
+            }
         }else{
             String key=adminMode==0?"Locations":adminMode==1?"Groups":"Products";
             ListTag choices=rows(key);
@@ -1602,11 +2169,12 @@ final class VantScreen extends Screen {
                 if(groups.containsKey(selectedGroup))button(g,win,sx,y+78,sw,label("remove_group"),false,()->groups.remove(selectedGroup));
             }
         }
-        int count=(selectedLocation.isBlank()?0:1)+groups.size()+adminProducts.size();
+        int count=(selectedLocation.isBlank()?0:1)+groups.size()+adminProducts.size()+adminFirmware.size()+(adminWallet?1:0);
         button(g,win,x+100,win.y+win.h-22,w-100,
-                adminMode==3?label("create_credit"):label("create_data",count),true,()->send("create",tag->{
+                label("create_data",count),true,()->send("create",tag->{
                     tag.putString("Name",name.getValue());
-                    tag.putBoolean("Credit",adminMode==3);
+                    tag.putBoolean("Credit",adminWallet);
+                    tag.put("Firmware",strings(adminFirmware));
                     tag.putInt("Value",number(amount));
                     tag.putString("Location",groups.isEmpty()?selectedLocation:"");
                     CompoundTag aliases=new CompoundTag();
@@ -1656,11 +2224,25 @@ final class VantScreen extends Screen {
     }
     private void button(GuiGraphics g,Window win,int x,int y,int w,String text,boolean red,Runnable action){
         if(w<=0)return;
-        boolean hover=mx>=x&&mx<x+w&&my>=y&&my<y+15;
+        int width=buttonWidth(font,text,w);
+        boolean hover=mx>=x&&mx<x+width&&my>=y&&my<y+15;
+        drawButtonFace(g,font,x,y,width,text,red,hover);
+        hits.add(new Hit(win,x,y,width,15,action));
+    }
+
+    static int buttonWidth(net.minecraft.client.gui.Font font,String title,int available){
+        if(available<=32)return available;
+        return Math.min(available,Math.max(28,font.width(title)+15));
+    }
+
+    static void drawButtonFace(GuiGraphics g,net.minecraft.client.gui.Font font,int x,int y,int w,
+                               String title,boolean red,boolean hover){
         g.fill(x,y,x+w,y+15,red?RED_BG:hover?TITLE:BLACK);
         g.renderOutline(x,y,w,15,red?RED:hover?GOLD:BORDER);
-        text(g,text,x+4,y+4,red?RED:PALE,w-7);
-        hits.add(new Hit(win,x,y,w,15,action));
+        if(w>7){
+            String shown=font.plainSubstrByWidth(title,w-7);
+            g.drawString(font,shown,x+(w-font.width(shown))/2,y+4,red?RED:PALE,false);
+        }
     }
 
     private void clearInputFocus(){
@@ -1689,6 +2271,12 @@ final class VantScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(double x,double y,int button){
+        if(worldTerminal()){
+            var point=monitorPointer(x,y);
+            if(onMonitor(point)){noteActivity();keyTap();}
+            var mouse=desktopPointer(point);
+            x=mouse.x;y=mouse.y;
+        }
         x/=overlayScale;y/=overlayScale;
         mx=(int)x;my=(int)y;
         if(context!=null){
@@ -1729,7 +2317,7 @@ final class VantScreen extends Screen {
             startX=mx;startY=my;dragX=mx-tile.x();dragY=my-tile.y();moved=false;
             return true;
         }
-        if(win!=null&&win.restore==null&&y<win.y+20){
+        if(win!=null&&y<win.y+20){
             draggingWindow=win;
             dragX=(int)x-win.x;dragY=(int)y-win.y;
         }
@@ -1737,18 +2325,14 @@ final class VantScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
+        if(worldTerminal()){
+            var previous=worldPointer(x-dx,y-dy);
+            var current=worldPointer(x,y);
+            x=current.x;y=current.y;
+            dx=current.x-previous.x;dy=current.y-previous.y;
+        }
         if(button!=0)return false;
         x/=overlayScale;y/=overlayScale;dx/=overlayScale;dy/=overlayScale;
-        if(resizeDrag!=null){
-            var resize=resizeDrag;
-            var win=resize.window();
-            int minWidth=win.id.startsWith("draw-")?282:260;
-            win.w=Math.clamp(resize.width()+(int)x-resize.startX(),minWidth,Math.max(minWidth,right-win.x));
-            int minHeight=win.id.startsWith("draw-")?176:164;
-            win.h=Math.clamp(resize.height()+(int)y-resize.startY(),minHeight,Math.max(minHeight,bottom-16-win.y));
-            clamp(win);
-            return true;
-        }
         if(veotSlider!=null){setVeotSlider((int)x);return true;}
         if(stroke!=null){markPaint(x,y);return true;}
         if(draggingWindow!=null){
@@ -1767,10 +2351,10 @@ final class VantScreen extends Screen {
     }
 
     @Override public boolean mouseReleased(double x,double y,int button){
+        if(worldTerminal()){var point=worldPointer(x,y);x=point.x;y=point.y;}
         if(button!=0)return false;
         x/=overlayScale;y/=overlayScale;
         draggingWindow=null;
-        resizeDrag=null;
         veotSlider=null;
         if(stroke!=null){
             stroke.window().lastPixel=-1;stroke=null;return true;
@@ -1790,6 +2374,14 @@ final class VantScreen extends Screen {
             if(target!=null&&target.tile().id().equals("trash")&&target.tile().kind().equals("app")){
                 icons.remove(source.layout());
                 askDelete(source);
+            }else if(target!=null&&target.tile().kind().equals("disc")){
+                copyFile(source,target.tile().id());
+            }else if(win!=null&&win.id.equals("inspect")){
+                copyFile(source,inspected);
+            }else if(target!=null&&target.tile().kind().equals("port")||win!=null&&win.id.equals("vpft_link")){
+                icons.remove(source.layout());
+                if(deviceCompatible(source.kind()))install(source.id());
+                else announce("device_file_unsupported");
             }else if(target!=null&&target.tile().kind().equals("folder")){
                 icons.remove(source.layout());
                 move(source,target.tile().id());
@@ -1807,10 +2399,31 @@ final class VantScreen extends Screen {
         return focused!=null&&focused.mouseReleased(x,y,button);
     }
 
+    private void zoomAt(Vec2 point,double scroll){
+        if(scroll<0)zoomTarget=0;
+        else if(scroll>0&&onMonitor(point)&&zoomTarget==0){
+            zoomFocusTarget=point;
+            if(zoomCurrent==0)zoomFocus=point;
+            zoomTarget=1;
+        }
+    }
+
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
+        if(worldTerminal()){
+            var point=monitorPointer(x,y);
+            boolean onDisplay=onMonitor(point);
+            if(onDisplay)noteActivity();
+            if(hasControlDown()||!onDisplay){
+                zoomAt(point,vertical);
+                return true;
+            }
+            var mouse=desktopPointer(point);
+            x=mouse.x;y=mouse.y;
+        }
         double px=x/overlayScale,py=y/overlayScale;
-        if(focused!=null&&focused.mouseScrolled(px,py,horizontal,vertical))return true;
+        if(focused!=null&&focused.mouseScrolled(px,py,horizontal,vertical)){keyTap();return true;}
         if(at(px,py)==null&&px>=left&&px<right&&py>=top+22&&py<bottom-16&&desktopRows>visibleDesktopRows){
+            keyTap();
             desktopWheel-=vertical;
             int scroll=(int)desktopWheel;
             desktopWheel-=scroll;
@@ -1820,9 +2433,16 @@ final class VantScreen extends Screen {
         return false;
     }
 
-    @Override public boolean charTyped(char value,int modifiers){return focused!=null&&focused.charTyped(value,modifiers);}
+    @Override public boolean charTyped(char value,int modifiers){
+        if(focused==null)return false;
+        noteActivity();
+        keyTap();
+        return focused.charTyped(value,modifiers);
+    }
     @Override public boolean keyPressed(int code,int scan,int modifiers){
+        if(code!=256&&focused!=null){noteActivity();keyTap();}
         if(code==256){
+            keyTap();
             if(context!=null){context=null;return true;}
             if(!windows.isEmpty()&&!view.getBoolean("Admin")){
                 var active=new ArrayList<>(windows.values()).getLast();

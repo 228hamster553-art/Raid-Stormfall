@@ -41,7 +41,8 @@ public final class StormfallCreative {
         for(Section section:Section.values())sections.put(section,new ArrayList<>());
         BuiltInRegistries.ITEM.keySet().stream().filter(id->id.getNamespace().equals(RaidFrontier.ID)).sorted().forEach(id->{
             var item=BuiltInRegistries.ITEM.get(id);
-            if(!item.isEnabled(parameters.enabledFeatures()))return;
+            if(!item.isEnabled(parameters.enabledFeatures())||LegacyAccess.retiredItem(item)||item==Vant.CREDIT.get()
+                    ||!LegacyAccess.PDA_ENABLED&&item instanceof FlashDrive)return;
             sections.get(classify(item,id.getPath())).add(new ItemStack(item));
         });
         Vant.creativeDiscs(sections.get(Section.VBOT)::add);
@@ -63,7 +64,7 @@ public final class StormfallCreative {
             if(id.equals("terminal")||id.equals("elevator")||id.contains("crate"))return Section.FIELD_BLOCKS;
             return Section.BUNKER;
         }
-        if(id.contains("cable")||id.contains("wire")||id.contains("repair")||id.contains("energy_cell"))return Section.BUNKER;
+        if(id.contains("cable")||id.contains("wire")||id.contains("repair")||id.contains("energy_cell")||id.equals("energy_storage"))return Section.BUNKER;
         return Section.FIELD_GEAR;
     }
 

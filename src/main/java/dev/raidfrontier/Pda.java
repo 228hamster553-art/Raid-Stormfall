@@ -45,7 +45,7 @@ final class Pda {
     static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("6");
         registrar.playToServer(Request.TYPE, Request.CODEC, (packet, context) -> {
-            if (!(context.player() instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator() || PdaInterference.active(player)) return;
+            if (!LegacyAccess.PDA_ENABLED || !(context.player() instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator() || PdaInterference.active(player)) return;
             long now = player.server.overworld().getGameTime();
             CompoundTag data = player.getPersistentData();
             PdaMap maps = PdaMap.get(player.server);
@@ -55,7 +55,7 @@ final class Pda {
             PacketDistributor.sendToPlayer(player, new Snapshot(view(player, now, packet.mapRevision)));
         });
         registrar.playToServer(Action.TYPE, Action.CODEC, (packet, context) -> {
-            if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator() && !PdaInterference.active(player)) act(player, packet);
+            if (LegacyAccess.PDA_ENABLED && context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator() && !PdaInterference.active(player)) act(player, packet);
         });
         registrar.playToClient(PdaMusic.Audio.TYPE, PdaMusic.Audio.CODEC, (packet, context) -> PdaMusicClient.receive(packet));
         registrar.playToClient(Toxins.Reading.TYPE, Toxins.Reading.CODEC, (packet, context) -> ToxinHud.receive(packet));

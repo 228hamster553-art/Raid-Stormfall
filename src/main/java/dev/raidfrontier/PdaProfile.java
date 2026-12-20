@@ -58,6 +58,7 @@ final class PdaProfile extends SavedData {
     void logout(ServerPlayer player) { installed.remove(player.getUUID()); }
 
     int drivers(ServerPlayer player) {
+        if(!LegacyAccess.PDA_ENABLED)return 0;
         SimpleContainer slots = slots(player);
         var profile = player(player);
         int flags = profile.getBoolean("GuideInstalled") ? FlashDrive.Driver.GUIDE.bit() : 0;
@@ -76,7 +77,7 @@ final class PdaProfile extends SavedData {
     static boolean has(int flags, FlashDrive.Driver driver) { return (flags & driver.bit()) != 0; }
 
     static boolean hasModules(ServerPlayer player) {
-        return !get(player).slots(player).isEmpty();
+        return LegacyAccess.PDA_ENABLED&&!get(player).slots(player).isEmpty();
     }
 
     static void moveModules(ServerPlayer player, SimpleContainer destination, int first) {
@@ -134,7 +135,7 @@ final class PdaProfile extends SavedData {
     }
 
     boolean hasSensor(ServerPlayer player, FlashDrive.Sensor sensor) {
-        return (player(player).getInt("Sensors") & sensor.bit()) != 0;
+        return LegacyAccess.PDA_ENABLED&&(player(player).getInt("Sensors") & sensor.bit()) != 0;
     }
 
     java.util.Set<String> guides(ServerPlayer player) {

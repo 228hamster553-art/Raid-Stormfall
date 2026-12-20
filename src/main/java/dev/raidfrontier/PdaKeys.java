@@ -14,5 +14,5 @@ public final class PdaKeys {
             GLFW.GLFW_KEY_P, "key.categories.raidfrontier");
 
     @SubscribeEvent
-    public static void register(RegisterKeyMappingsEvent event) { event.register(OPEN); }
+    public static void register(RegisterKeyMappingsEvent event) { if(LegacyAccess.PDA_ENABLED)event.register(OPEN); }
 }

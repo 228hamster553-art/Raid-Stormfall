@@ -89,12 +89,12 @@ final class BunkerEconomy {
         RECYCLER(5000,1), BENCH(5000,1), HEATER(2500,1), LOCKER(10000,1),
         LOW(500,16), MEDIUM(500,16), HIGH(500,16),
         INTERFACE(2500,1), ACCESS(3000,1), ENERGY(8000,1), LOADOUT(4000,1), CONTROL(20000,1),
-        LOADOUT_EXTENDED(BunkerProfiles.UPGRADE_COST,1), ORE_SCANNER(50000,1), LABORATORY(10000,1);
+        LOADOUT_EXTENDED(BunkerProfiles.UPGRADE_COST,1), ORE_SCANNER(50000,1), LABORATORY(10000,1), ENERGY_STORAGE(8000,1), ENERGY_WIRE(500,8);
         final int cost,count;
         Product(int cost,int count){this.cost=cost;this.count=count;}
         Item item() {
             return switch(this){
-                case RECYCLER -> Recycler.BLOCK.get().asItem();
+                case RECYCLER -> PhysicalRecycler.BLOCK.get().asItem();
                 case BENCH -> PowerCables.ENGINEERING.get().asItem();
                 case HEATER -> PowerCables.HEATER.get().asItem();
                 case LOCKER -> PowerCables.LOCKER.get().asItem();
@@ -106,6 +106,8 @@ final class BunkerEconomy {
                 case CONTROL -> BunkerSystems.item(BunkerSystems.Kind.CONTROL);
                 case ORE_SCANNER -> BunkerSystems.item(BunkerSystems.Kind.ORE_SCANNER);
                 case LABORATORY -> BunkerSystems.item(BunkerSystems.Kind.LABORATORY);
+                case ENERGY_STORAGE -> EnergyStorage.BLOCK.get().asItem();
+                case ENERGY_WIRE -> EnergyStorage.WIRE.get();
             };
         }
     }

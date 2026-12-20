@@ -80,14 +80,10 @@ final class Raids {
     static void deploy(ServerPlayer player) { deploy(player, null); }
 
     static void deploy(ServerPlayer player, net.minecraft.nbt.CompoundTag destination) {
-        deploy(player,destination,false);
+        deployAuthorized(player,destination);
     }
 
-    static void deployFromVant(ServerPlayer player, net.minecraft.nbt.CompoundTag destination) {
-        deploy(player,destination,true);
-    }
-
-    private static void deploy(ServerPlayer player, net.minecraft.nbt.CompoundTag destination,boolean vantAuthorized) {
+    private static void deployAuthorized(ServerPlayer player, net.minecraft.nbt.CompoundTag destination) {
         if (!player.serverLevel().dimension().equals(Bunkers.KEY) || player.isSpectator() || !player.isAlive()) return;
         if (WorldSnapshots.blocksRaid(player.server)) {
             tell(player, "raid.restoring");
@@ -123,7 +119,7 @@ final class Raids {
             RaidLanding site = RaidLanding.find(world, data);
             pos = site == null ? null : site.arrival();
         } else {
-            if (!vantAuthorized&&!RaidLocations.get(player.server).canAccess(player,destination)) {
+            if (!RaidLocations.get(player.server).canAccess(player,destination)) {
                 tell(player,"locations.no_access");
                 return;
             }
@@ -142,17 +138,60 @@ final class Raids {
             tell(player, "raid.teleport_failed");
             return;
         }
-        if (data.deadline == 0) begin(player.server, data);
+        join(player,destination,data,now);
+    }
+
+    static int deployGroup(ServerPlayer leader,java.util.List<ServerPlayer> group,net.minecraft.nbt.CompoundTag destination){
+        var server=leader.server;
+        if(group.isEmpty()||!group.contains(leader))return 0;
+        var world=server.overworld();
+        var data=RaidState.get(server);
+        long now=world.getGameTime();
+        if(WorldSnapshots.blocksRaid(server)){tell(leader,"raid.restoring");return 0;}
+        if(data.paused){tell(leader,"raid.paused");return 0;}
+        if(data.deadline>0&&now>=data.deadline){tell(leader,"raid.ending");return 0;}
+        for(var player:group){
+            if(player.serverLevel()!=leader.serverLevel()||!player.serverLevel().dimension().equals(Bunkers.KEY)
+                    ||!player.isAlive()||player.isSpectator()||Knockout.down(player)||isParticipant(player)){
+                tell(leader,"raid.group_unavailable",player.getDisplayName());return 0;
+            }
+            if(data.cooldowns.getOrDefault(player.getUUID(),0L)>now){
+                tell(leader,"raid.group_cooldown",player.getDisplayName());return 0;
+            }
+            if(!Lifts.hasPrice(player,destination)){
+                tell(leader,"raid.group_price",player.getDisplayName(),destination.getInt("Price"),
+                        Lifts.item(destination.getString("PriceItem")).getDescription());
+                return 0;
+            }
+        }
+        if(data.deadline==0&&data.autoRollback&&!WorldSnapshots.ensureBaseline(server)){
+            tell(leader,"raid.snapshot_failed");return 0;
+        }
+        var arrivals=RaidLanding.findGroup(world,BlockPos.of(destination.getLong("Pos")),group.size());
+        if(arrivals.size()!=group.size()){tell(leader,"raid.group_space");return 0;}
+        int joined=0;
+        for(int i=0;i<group.size();i++){
+            var player=group.get(i);
+            var pos=arrivals.get(i);
+            if(player.teleportTo(world,pos.getX()+.5,pos.getY(),pos.getZ()+.5,Set.of(),player.getYRot(),player.getXRot())){
+                join(player,destination,data,now);
+                joined++;
+            }else tell(player,"raid.teleport_failed");
+        }
+        return joined;
+    }
+
+    private static void join(ServerPlayer player,net.minecraft.nbt.CompoundTag destination,RaidState data,long now){
+        if(data.deadline==0)begin(player.server,data);
         data.participants.add(player.getUUID());
-        PdaAssistant.onRaidTick(player, data.deadline - now);
+        PdaAssistant.onRaidTick(player,data.deadline-now);
         data.setDirty();
-        var session = player.getPersistentData();
+        var session=player.getPersistentData();
         session.remove("RaidPdaMapChoice");
-        session.putString("RaidLocationMap", destination == null ? "" : destination.getString("Map"));
-        session.putString("RaidLocationName", destination == null ? "" : destination.getString("Name"));
-        if (data.elevator != null) Lifts.track(player.server, data.elevator);
-        if (destination != null) Lifts.takePrice(player, destination);
-        Notices.send(player, UiText.component("raid.started"));
+        session.putString("RaidLocationMap",destination==null?"":destination.getString("Map"));
+        session.putString("RaidLocationName",destination==null?"":destination.getString("Name"));
+        if(destination!=null)Lifts.takePrice(player,destination);
+        Notices.send(player,UiText.component("raid.started"));
     }
 
     static void evacuate(ServerPlayer player, BlockPos elevator) {
@@ -201,6 +240,7 @@ final class Raids {
 
     static void tick(MinecraftServer server) {
         RaidState data = RaidState.get(server);
+        data.calls.clear();
         long now = server.overworld().getGameTime();
         if (now % 20 == 0 && data.cooldowns.values().removeIf(until -> until <= now)) data.setDirty();
         if (data.deadline > 0 && now >= data.deadline + WARNING_TICKS) {

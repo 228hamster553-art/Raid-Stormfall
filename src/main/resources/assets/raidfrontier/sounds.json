@@ -183,6 +183,56 @@
       }
     ]
   },
+  "vbot.cd_insert": {
+    "sounds": [
+      {
+        "name": "raidfrontier:vbot/cd_insert",
+        "attenuation_distance": 3
+      }
+    ]
+  },
+  "vbot.cd_eject": {
+    "sounds": [
+      {
+        "name": "raidfrontier:vbot/cd_eject",
+        "attenuation_distance": 3
+      }
+    ]
+  },
+  "vbot.click": {
+    "sounds": [
+      {
+        "name": "raidfrontier:vbot/click_1",
+        "attenuation_distance": 3
+      },
+      {
+        "name": "raidfrontier:vbot/click_2",
+        "attenuation_distance": 3
+      },
+      {
+        "name": "raidfrontier:vbot/click_3",
+        "attenuation_distance": 3
+      }
+    ]
+  },
+  "vbot.boot": {
+    "sounds": [
+      {
+        "name": "raidfrontier:vbot/boot_00-10",
+        "attenuation_distance": 3,
+        "stream": true
+      }
+    ]
+  },
+  "vbot.fan": {
+    "sounds": [
+      {
+        "name": "raidfrontier:vbot/fan_10-58",
+        "attenuation_distance": 3,
+        "stream": true
+      }
+    ]
+  },
   "toxic_cough": {
     "subtitle": "subtitles.raidfrontier.toxic_cough",
     "sounds": [

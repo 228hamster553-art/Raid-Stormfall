@@ -277,6 +277,15 @@ final class PdaMap extends SavedData {
 
     static void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("raidmap").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("group").then(Commands.argument("group", StringArgumentType.string())
+                        .then(Commands.argument("map", StringArgumentType.greedyString()).executes(c -> {
+                            String map=key(StringArgumentType.getString(c,"map"));
+                            var server=c.getSource().getServer();
+                            if(!get(server).has(map))return fail(c.getSource(),"Unknown map");
+                            int count=RaidLocations.get(server).groupMap(RaidLocations.key(StringArgumentType.getString(c,"group")),map);
+                            c.getSource().sendSuccess(()->UiText.component("vpft.map_linked",count),true);
+                            return count;
+                        }))))
                 .then(Commands.literal("pos1").executes(c -> corner(c.getSource(), 1, BlockPos.containing(c.getSource().getPosition())))
                         .then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(c ->
                                 corner(c.getSource(), 1, BlockPosArgument.getBlockPos(c, "pos")))))
@@ -473,4 +482,3 @@ final class PdaMap extends SavedData {
         return 0;
     }
 }
-

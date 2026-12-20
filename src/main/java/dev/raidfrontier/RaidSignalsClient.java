@@ -119,6 +119,7 @@ public final class RaidSignalsClient {
         public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player,
                            float limbSwing, float limbAmount, float partialTick, float age, float yaw, float pitch) {
             if (!player.isAlive()) return;
+            FieldCableClient.captureSocket(player,pose,getParentModel().body);
             FieldEffects.outline(player, getParentModel(), pose, light);
             if (player.isInvisible() || !marked(player.getId())) return;
             var buffer = buffers.getBuffer(RenderType.entityTranslucentEmissive(player.getSkin().texture(), false));
@@ -968,4 +969,3 @@ public final class RaidSignalsClient {
         }
     }
 }
-

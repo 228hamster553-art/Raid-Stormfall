@@ -25,7 +25,7 @@ final class PdaTeams extends SavedData {
     }
 
     static boolean equipped(ServerPlayer player) {
-        return PdaProfile.get(player).hasSensor(player, FlashDrive.Sensor.GROUP);
+        return FieldTerminal.hasFirmware(player,"group");
     }
 
     UUID groupId(UUID player) {
@@ -46,7 +46,7 @@ final class PdaTeams extends SavedData {
             case "create" -> {
                 if (team != null) return;
                 var members = new LinkedHashMap<UUID, String>();
-                members.put(id, player.getGameProfile().getName());
+                members.put(id, player.getDisplayName().getString());
                 membership.put(id, new Team(UUID.randomUUID(),id, members));
                 setDirty();
                 PdaAssistant.alert(player, "team_leader");
@@ -56,9 +56,10 @@ final class PdaTeams extends SavedData {
                 String code = text.strip();
                 for (ServerPlayer target : player.server.getPlayerList().getPlayers()) {
                     if (target == player || !equipped(target) || membership.containsKey(target.getUUID())
-                            || !PdaProfile.get(target).callSign(target).equalsIgnoreCase(code)) continue;
+                            || !FieldTerminal.approvedPair(player,target) || !FieldTerminal.code(target).equalsIgnoreCase(code)) continue;
                     invitations.put(target.getUUID(), new Invite(id, player.server.overworld().getGameTime() + 1200));
                     PdaAssistant.alert(target, "team_invited");
+                    FieldTerminal.groupInvitation(target);
                     HudNotices.send(player, UiText.component("module.invited"));
                     return;
                 }
@@ -69,7 +70,7 @@ final class PdaTeams extends SavedData {
                 if (team != null || invitation == null || invitation.expires < player.server.overworld().getGameTime()) return;
                 Team other = membership.get(invitation.leader);
                 if (other == null || !other.leader.equals(invitation.leader) || other.members.size() >= 8) return;
-                other.members.put(id, player.getGameProfile().getName());
+                other.members.put(id, player.getDisplayName().getString());
                 membership.put(id, other);
                 setDirty();
             }
@@ -126,7 +127,7 @@ final class PdaTeams extends SavedData {
         var tag = new CompoundTag();
         if (!equipped(player)) return tag;
         UUID id = player.getUUID();
-        tag.putString("Code", PdaProfile.get(player).callSign(player));
+        tag.putString("Code", FieldTerminal.code(player));
         Invite invite = invitations.get(id);
         if (invite != null && invite.expires >= player.server.overworld().getGameTime()) {
             Team sender = membership.get(invite.leader);
@@ -154,7 +155,7 @@ final class PdaTeams extends SavedData {
         var ids = new ArrayList<Integer>();
         for (UUID member : team.members.keySet()) {
             var player = viewer.server.getPlayerList().getPlayer(member);
-            if (player != null && player != viewer && player.isAlive() && player.serverLevel() == viewer.serverLevel()) ids.add(player.getId());
+            if (player != null && player != viewer && equipped(player) && player.isAlive() && player.serverLevel() == viewer.serverLevel()) ids.add(player.getId());
         }
         return ids.stream().mapToInt(Integer::intValue).toArray();
     }

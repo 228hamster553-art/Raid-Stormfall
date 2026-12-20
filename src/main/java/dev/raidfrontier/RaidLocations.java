@@ -23,6 +23,7 @@ final class RaidLocations extends SavedData {
     private static final Factory<RaidLocations> FACTORY = new Factory<>(RaidLocations::new, RaidLocations::load, null);
     private final Map<String, CompoundTag> locations = new LinkedHashMap<>();
     private final Map<String, Boolean> groupModes = new LinkedHashMap<>();
+    private final Map<String, String> groupMaps = new LinkedHashMap<>();
     private static final String OWNED_ZONES = "UnlockedRaidZones";
     private static final String ACCESS_ID = "AccessId";
     private int revision;
@@ -38,7 +39,9 @@ final class RaidLocations extends SavedData {
         CompoundTag row = locations.get(id);
         if (row == null) return null;
         CompoundTag copy = row.copy();
-        copy.putBoolean("Weighted", groupModes.getOrDefault(key(row.getString("Group")), false));
+        String group=key(row.getString("Group"));
+        copy.putBoolean("Weighted", groupModes.getOrDefault(group, false));
+        if(copy.getString("Map").isEmpty()&&groupMaps.containsKey(group))copy.putString("Map",groupMaps.get(group));
         return copy;
     }
 
@@ -65,6 +68,17 @@ final class RaidLocations extends SavedData {
         locations.put(id, saved);
         changed();
         return "";
+    }
+
+    int groupMap(String group,String map){
+        int count=0;
+        for(var row:locations.values()){
+            if(!key(row.getString("Group")).equals(group))continue;
+            row.putString("Map",map);
+            count++;
+        }
+        if(count>0){groupMaps.put(group,map);changed();}
+        return count;
     }
 
     void remove(String id) {
@@ -281,6 +295,8 @@ final class RaidLocations extends SavedData {
         }
         CompoundTag modes = tag.getCompound("Groups");
         modes.getAllKeys().forEach(id -> data.groupModes.put(id, modes.getBoolean(id)));
+        var maps=tag.getCompound("GroupMaps");
+        maps.getAllKeys().forEach(id->data.groupMaps.put(id,maps.getString(id)));
         return data;
     }
 
@@ -291,6 +307,9 @@ final class RaidLocations extends SavedData {
         CompoundTag modes = new CompoundTag();
         groupModes.forEach(modes::putBoolean);
         tag.put("Groups", modes);
+        var maps=new CompoundTag();
+        groupMaps.forEach(maps::putString);
+        tag.put("GroupMaps",maps);
         return tag;
     }
 }

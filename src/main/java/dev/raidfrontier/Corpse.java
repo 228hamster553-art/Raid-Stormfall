@@ -83,7 +83,7 @@ public final class Corpse extends Entity {
             body.raidId = raidId;
             body.expiresAt = level.getGameTime() + LIFETIME;
             if (!level.addFreshEntity(body)) return false;
-            PdaProfile.moveModules(player, body.inventory, body.inventory.getContainerSize() - PdaProfile.SLOTS);
+            if(LegacyAccess.PDA_ENABLED)PdaProfile.moveModules(player, body.inventory, body.inventory.getContainerSize() - PdaProfile.SLOTS);
         }
         if (!includeInventory) return body != null;
         Container items = player.getInventory();

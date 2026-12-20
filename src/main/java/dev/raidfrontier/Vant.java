@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -42,12 +43,14 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -67,24 +70,31 @@ final class Vant extends SavedData {
     private static final net.neoforged.neoforge.registries.DeferredHolder<Item,net.minecraft.world.item.BlockItem> COMPUTER_ITEM=ITEMS.registerSimpleBlockItem(COMPUTER);
     static final net.neoforged.neoforge.registries.DeferredItem<Item> DATA=ITEMS.registerSimpleItem("vant_data_cd",new Item.Properties().stacksTo(1));
     static final net.neoforged.neoforge.registries.DeferredItem<Item> CREDIT=ITEMS.registerSimpleItem("vant_credit_cd",new Item.Properties().stacksTo(1));
-    private static final net.neoforged.neoforge.registries.DeferredHolder<BlockEntityType<?>,BlockEntityType<Machine>> ENTITY=
+    static final net.neoforged.neoforge.registries.DeferredHolder<BlockEntityType<?>,BlockEntityType<Machine>> ENTITY=
             ENTITIES.register("vant",()->BlockEntityType.Builder.of(Machine::new,COMPUTER.get()).build(null));
     static final net.neoforged.neoforge.registries.DeferredHolder<CreativeModeTab,CreativeModeTab> TAB=TABS.register("vant_disks",()->
             CreativeModeTab.builder().title(UiText.component("vant.tab")).icon(()->new ItemStack(DATA.get()))
                     .displayItems((parameters,output)->{
-                        output.accept(CREDIT.get());
+                        output.accept(DATA.get());
                         for(Tag entry:Vant.clientCatalog)output.accept(disk((CompoundTag)entry));
                     }).build());
     private static ListTag clientCatalog=new ListTag();
     private static final Factory<Vant> FACTORY=new Factory<>(Vant::new,Vant::load,null);
+    private final VbotCellFit cellFit=new VbotCellFit();
     private final Map<UUID,Viewer> viewers=new HashMap<>();
     private final CompoundTag catalog=new CompoundTag();
     private final CompoundTag terminalCodes=new CompoundTag();
+    private final CompoundTag wallets=new CompoundTag();
     private static final String CODE_ALPHABET="23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private record Viewer(long token,ServerLevel level,BlockPos pos,boolean admin,Discovery discovery,VantWorkspace.Session security){}
     private static final class Discovery {
         int revision=-1, startingRevision, duration, count;
+        int copyRevision;
+        long copyReady;
+        String copyMount="", copyNode="";
         long ready;
+        VantTrackFiles.Upload upload;
+        long nextMonitor;
         String completedName="", inspected="";
 
         boolean scanned(Machine machine){return revision==machine.revision;}
@@ -93,6 +103,7 @@ final class Vant extends SavedData {
 
     static void register(IEventBus bus){
         BLOCKS.register(bus);ITEMS.register(bus);ENTITIES.register(bus);TABS.register(bus);
+        VbotSounds.register(bus);
         bus.addListener(Vant::network);
     }
 
@@ -103,11 +114,13 @@ final class Vant extends SavedData {
         var result=new Vant();
         result.catalog.merge(tag.getCompound("Catalog"));
         result.terminalCodes.merge(tag.getCompound("TerminalCodes"));
+        result.wallets.merge(tag.getCompound("Wallets"));
         return result;
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider access){
         tag.put("Catalog",catalog.copy());
         tag.put("TerminalCodes",terminalCodes.copy());
+        tag.put("Wallets",wallets.copy());
         return tag;
     }
 
@@ -129,7 +142,24 @@ final class Vant extends SavedData {
     static void login(ServerPlayer player){
         get(player.server).sendCatalog(player);
     }
-    static void logout(ServerPlayer player){get(player.server).viewers.remove(player.getUUID());}
+    static void logout(ServerPlayer player){
+        var vant=get(player.server);
+        vant.cellFit.logout(player);
+        EnergyStorageControl.logout(player);
+        RecyclerControl.logout(player);
+        TerminalKeyboard.stop(player);
+        vant.releaseViewer(player,vant.viewers.remove(player.getUUID()));
+    }
+
+    private void releaseViewer(ServerPlayer player,Viewer viewer){
+        if(viewer!=null&&viewer.pos()!=null&&viewer.level().getBlockEntity(viewer.pos()) instanceof Machine terminal
+                &&terminal.activeViewer==viewer){
+            TerminalKeyboard.stop(player,terminal);
+            terminal.activeViewer=null;
+            terminal.monitorFrame=new byte[0];
+            terminal.syncAppearance();
+        }
+    }
     static void creativeDiscs(Consumer<ItemStack> output){
         for(Tag item:clientCatalog)output.accept(disk((CompoundTag)item));
     }
@@ -219,7 +249,7 @@ final class Vant extends SavedData {
         return stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
     }
     private static ItemStack disk(CompoundTag row){
-        var stack=new ItemStack(row.getBoolean("Credit")?CREDIT.get():DATA.get());
+        var stack=new ItemStack(DATA.get());
         stack.set(DataComponents.CUSTOM_NAME,Component.literal(row.getString("Name")));
         CustomData.update(DataComponents.CUSTOM_DATA,stack,tag->{
             tag.putString("Id",row.getString("Id"));
@@ -252,43 +282,299 @@ final class Vant extends SavedData {
         machine.setChanged();
     }
 
-    private static int value(ItemStack stack){return stack.is(CREDIT.get())?Math.clamp(data(stack).getInt("Value"),0,CAPACITY):0;}
-    private static void value(ItemStack stack,int amount){
-        CustomData.update(DataComponents.CUSTOM_DATA,stack,tag->tag.putInt("Value",amount));
+    private ItemStack mountDisk(ServerPlayer player, ItemStack origin){
+        var metadata=data(origin);
+        var inserted=new ItemStack(DATA.get());
+        inserted.set(DataComponents.CUSTOM_NAME, origin.getHoverName());
+        var definition=catalog.getCompound(metadata.getString("Id"));
+        if(!metadata.getBoolean("Materialized")){
+            var files = new ListTag();
+            for(Tag raw:recordLocations(player,definition)){
+                var route=(CompoundTag)raw;
+                var file=VantFiles.file("route",route.getString("Name"),".LOC");
+                file.put("Route",route.copy());
+                files.add(file);
+            }
+            var upgrades=definition.getList("Products",Tag.TAG_STRING);
+            if(!upgrades.isEmpty()){
+                var file=VantFiles.file("upgrades",upgrades.size()==1?upgrades.getString(0):"Upgrades",".VBOU");
+                file.put("Items",upgrades.copy());
+                files.add(file);
+            }
+            var firmware=VantFiles.firmware(definition);
+            if(!firmware.isEmpty()){
+                var file=VantFiles.file("firmware",firmware.size()==1?VantFiles.firmwareTitle(firmware.getString(0)):"Firmware",".VPFT");
+                file.put("Items",firmware);
+                files.add(file);
+            }
+            if(origin.is(CREDIT.get())||definition.getBoolean("Credit")){
+                String id=createWallet(definition.getString("Id"),metadata.getInt("Value"));
+                files.add(VantFiles.wallet(id));
+            }
+            metadata.put("Contents",files);
+            metadata.putBoolean("Materialized",true);
+            metadata.remove("Value");
+            metadata.remove("Id");
+        }
+        inserted.set(DataComponents.CUSTOM_DATA,CustomData.of(metadata));
+        return inserted;
+    }
+
+    static boolean emptyDataDisc(ItemStack stack){
+        if(!stack.is(DATA.get()))return false;
+        var tag=data(stack);
+        return tag.getString("Id").isEmpty()&&!tag.contains("Value")&&VantFiles.contents(tag).isEmpty();
+    }
+
+    record RecyclerDeposit(ItemStack disc,int amount) {}
+
+    static RecyclerDeposit depositRecyclerCredits(ServerPlayer player,ItemStack source,int credits){
+        if(!source.is(DATA.get()))return null;
+        var store=get(player.server);
+        var metadata=data(source);
+        if(emptyDataDisc(source)){
+            int amount=Math.min(credits,CAPACITY);
+            var files=new ListTag();
+            files.add(VantFiles.wallet(store.createWallet("",amount)));
+            var disk=source.copyWithCount(1);
+            CustomData.update(DataComponents.CUSTOM_DATA,disk,tag->{
+                tag.put("Contents",files);
+                tag.putBoolean("Materialized",true);
+            });
+            return new RecyclerDeposit(disk,amount);
+        }
+
+        int remaining=credits;
+        var seen=new java.util.HashSet<String>();
+        for(Tag raw:VantFiles.contents(metadata)){
+            var file=(CompoundTag)raw;
+            if(!file.getString("Kind").equals("wallet"))continue;
+            String code=file.getString("Wallet");
+            if(!store.wallets.contains(code,Tag.TAG_INT)||!seen.add(code))continue;
+            int balance=store.wallets.getInt(code);
+            int amount=Math.min(remaining,CAPACITY-balance);
+            if(amount<=0)continue;
+            store.wallets.putInt(code,balance+amount);
+            remaining-=amount;
+            if(remaining==0)break;
+        }
+        if(seen.isEmpty())return null;
+        if(remaining<credits)store.setDirty();
+        return new RecyclerDeposit(source.copyWithCount(1),credits-remaining);
+    }
+
+    private String createWallet(String definition,int credits){
+        if(!definition.isEmpty()&&wallets.contains(definition))return wallets.getCompound(definition).getString("Code");
+        String code;
+        do { code="W-"+UUID.randomUUID().toString().substring(0,8).toUpperCase(java.util.Locale.ROOT); }
+        while(wallets.contains(code));
+        wallets.putInt(code,Math.clamp(credits,0,CAPACITY));
+        if(!definition.isEmpty()){
+            var existing=new CompoundTag();existing.putString("Code",code);wallets.put(definition,existing);
+        }
+        setDirty();
+        return code;
+    }
+
+    private Set<String> walletFiles(Machine machine){
+        var ids=new java.util.LinkedHashSet<String>();
+        var nodes=workspace(machine).getCompound("Nodes");
+        for(String key:nodes.getAllKeys()){
+            var file=nodes.getCompound(key);
+            if(file.getString("Kind").equals("wallet"))ids.add(file.getString("Wallet"));
+        }
+        ids.removeIf(code->!wallets.contains(code, Tag.TAG_INT));
+        return ids;
+    }
+
+    private static void setContents(ItemStack disk,ListTag files){
+        CustomData.update(DataComponents.CUSTOM_DATA,disk,tag->tag.put("Contents",files.copy()));
+    }
+
+    private String importFiles(ServerPlayer player,Machine machine,ItemStack disk){
+        var files=VantFiles.contents(data(disk));
+        if(files.isEmpty())return "blank_disc";
+        var nodes=branch(workspace(machine),"Nodes");
+        long count=files.stream().map(raw->((CompoundTag)raw).getString("Id")).distinct().filter(id->!nodes.contains(id)).count();
+        if(nodes.size()+count>VantWorkspace.MAX_NODES)return "desktop_full";
+        var locations=RaidLocations.get(player.server);
+        var desktop=machine.desktop;
+        for(Tag raw:files){
+            var file=((CompoundTag)raw).copy();
+            String id=file.getString("Id");
+            if(nodes.contains(id))continue;
+            file.remove("Parent");
+            nodes.put(id,file);
+            if(file.getString("Kind").equals("route")){
+                var route=file.getCompound("Route");
+                if(liveLocation(locations,route)!=null)branch(desktop,"Files").put(route.getString("Path"),route.copy());
+            }
+            if(file.getString("Kind").equals("upgrades"))
+                for(Tag upgrade:file.getList("Items",Tag.TAG_STRING))
+                    if(product(upgrade.getAsString())!=null)branch(desktop,"Products").putString(upgrade.getAsString(),file.getString("Name"));
+        }
+        setContents(disk,new ListTag());
+        machine.setChanged();
+        return "written";
+    }
+
+    private String copyFile(ServerPlayer player,Machine machine,Discovery scan){
+        if(scan.copyRevision!=machine.revision)return "scan_changed";
+        var file=VantWorkspace.node(workspace(machine),scan.copyNode).copy();
+        if(file.isEmpty()||file.getString("Kind").equals("folder"))return "desktop_missing";
+        for(var disk:machine.disks){
+            if(!mount(disk).equals(scan.copyMount))continue;
+            var files=VantFiles.contents(data(disk));
+            file.putString("Id",scan.copyNode);
+            file.remove("Parent");
+            files.removeIf(entry->((CompoundTag)entry).getString("Id").equals(scan.copyNode));
+            files.add(file);
+            if(!VantFiles.fits(files))return "too_large";
+            setContents(disk,files);
+            removeFile(machine,scan.copyNode,file);
+            log(player,machine,"file_move",file.getString("Name"));
+            return "file_moved";
+        }
+        return "invalid_disk";
+    }
+
+    private static void removeFile(Machine machine,String id,CompoundTag file){
+        var workspace=workspace(machine);
+        var nodes=branch(workspace,"Nodes");
+        nodes.remove(id);
+        branch(machine.desktop,"Layout").remove("file-"+id);
+        if(id.equals(workspace.getString("Wallpaper")))workspace.remove("Wallpaper");
+        if(file.getString("Kind").equals("route")){
+            String path=file.getCompound("Route").getString("Path");
+            boolean stillHere=nodes.getAllKeys().stream().anyMatch(key->path.equals(nodes.getCompound(key).getCompound("Route").getString("Path")));
+            if(!stillHere)branch(machine.desktop,"Files").remove(path);
+        }
+        if(file.getString("Kind").equals("upgrades")){
+            for(Tag raw:file.getList("Items",Tag.TAG_STRING)){
+                boolean stillHere=nodes.getAllKeys().stream().anyMatch(key->nodes.getCompound(key).getList("Items",Tag.TAG_STRING).contains(raw));
+                if(!stillHere)branch(machine.desktop,"Products").remove(raw.getAsString());
+            }
+        }
+        machine.setChanged();
     }
 
     static final class Computer extends Block implements EntityBlock {
+        static final net.minecraft.world.level.block.state.properties.IntegerProperty SKIN=
+                net.minecraft.world.level.block.state.properties.IntegerProperty.create("skin",0,2);
+        private enum Part { CASE, KEYBOARD, DRIVE, CELL, ON, OFF }
+
+        static boolean energyWirePort(BlockState state,BlockHitResult hit){
+            return state.is(COMPUTER.get())&&part(state,hit)==Part.CELL;
+        }
+
+        private static Part part(BlockState state,BlockHitResult hit){
+            Direction front=state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            var delta=hit.getLocation().subtract(net.minecraft.world.phys.Vec3.atCenterOf(hit.getBlockPos()));
+            Direction side=front.getClockWise();
+            double x=8+16*(delta.x*side.getStepX()+delta.z*side.getStepZ());
+            double y=8+16*delta.y;
+            double z=8-16*(delta.x*front.getStepX()+delta.z*front.getStepZ());
+            if(z>3.04)return Part.CASE;
+            if(x>=.85&&x<=2.15){
+                if(y>=5&&y<=6.12)return Part.ON;
+                if(y>=3.88&&y<5)return Part.OFF;
+            }
+            if(x>=2.9&&x<=5.1&&y>=3.9&&y<=6.1)return Part.CELL;
+            if(x>=.85&&x<=5.2&&y>=1.8&&y<=3.2)return Part.DRIVE;
+            if(x>=5.85&&x<=14.15&&y>=.95&&y<=5.7)return Part.KEYBOARD;
+            return Part.CASE;
+        }
+
+        @Override public net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state,
+                net.minecraft.world.level.BlockGetter level,BlockPos pos,net.minecraft.world.phys.shapes.CollisionContext context){
+            var facing=state.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            var main=switch(facing){
+                case EAST->box(0,0,0,13.1,16,16);
+                case SOUTH->box(0,0,0,16,16,13.1);
+                case WEST->box(2.9,0,0,16,16,16);
+                default->box(0,0,2.9,16,16,16);
+            };
+            var keyboard=switch(facing){
+                case EAST->box(13,1,6,15.5,5.6,14);
+                case SOUTH->box(2,1,13,10,5.6,15.5);
+                case WEST->box(.5,1,2,3,5.6,10);
+                default->box(6,1,.5,14,5.6,3);
+            };
+            return net.minecraft.world.phys.shapes.Shapes.or(main,keyboard);
+        }
+
+        InteractionResult connectPort(ServerPlayer player,Machine machine){
+            if(machine.powered){notice(player,"port_connected");return InteractionResult.SUCCESS;}
+            notice(player,"powered_off");
+            return InteractionResult.FAIL;
+        }
         Computer(){
             super(BlockBehaviour.Properties.of().strength(3).sound(SoundType.METAL));
-            registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING,net.minecraft.core.Direction.NORTH));
+            registerDefaultState(stateDefinition.any().setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.NORTH).setValue(SKIN,0));
         }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){
-            builder.add(BlockStateProperties.HORIZONTAL_FACING);
+            builder.add(BlockStateProperties.HORIZONTAL_FACING,SKIN);
         }
         @Override public BlockState getStateForPlacement(BlockPlaceContext context){
             return defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING,context.getHorizontalDirection().getOpposite());
         }
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new Machine(pos,state);}
+        @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level,BlockState state,BlockEntityType<T> type){
+            if(type!=ENTITY.get())return null;
+            if(level.isClientSide)return (world,pos,block,value)->VbotFanAudio.tick((Machine)value);
+            return (world,pos,block,value)->((Machine)value).tickPower();
+        }
         @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity entity,ItemStack stack){
             if(entity instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine){
-                machine.owner=player.getUUID();
                 get(player.server).terminalCode(machine);
                 machine.setChanged();
             }
         }
         @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player user,InteractionHand hand,BlockHitResult hit){
-            if(!isDisc(stack))return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            Part hitPart=part(state,hit);
+            if(hitPart==Part.CELL&&user.isShiftKeyDown()){
+                if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine)
+                    machine.takeAuthorizedCell(player);
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if(stack.getItem() instanceof net.minecraft.world.item.DyeItem dye){
+                if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine){
+                    var color=dye.getDyeColor();
+                    int skin=color==net.minecraft.world.item.DyeColor.WHITE?2:color==net.minecraft.world.item.DyeColor.PURPLE?1:0;
+                    machine.tint=skin==0&&color!=net.minecraft.world.item.DyeColor.BLACK?color.getTextureDiffuseColor():0xffffff;
+                    level.setBlock(pos,state.setValue(SKIN,skin),Block.UPDATE_ALL);
+                    machine.syncAppearance();
+                    if(!player.isCreative())stack.shrink(1);
+                }
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if(EnergyCell.isCell(stack)&&hitPart==Part.CELL){
+                if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine){
+                    if(!machine.cell.isEmpty())notice(player,"cell_occupied");
+                    else{
+                        var vant=get(player.server);
+                        if(TerminalKeyboard.active(player)||vant.viewers.containsKey(player.getUUID())
+                                ||!vant.cellFit.begin(player,machine,hand,stack))notice(player,"terminal_busy");
+                    }
+                }
+                return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if(!isDisc(stack)||hitPart!=Part.DRIVE)return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
             if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine){
-                if(!machine.claim(player))notice(player,"denied");
+                if(!machine.powered)notice(player,"powered_off");
                 else if(stack.is(DATA.get())&&!data(stack).getString("Id").isEmpty()
                         &&!get(player.server).catalog.contains(data(stack).getString("Id")))notice(player,"invalid_disk");
                 else if(machine.disks.size()>=BAYS)notice(player,"full");
                 else{
-                    var inserted=stack.copyWithCount(1);
+                    var inserted=get(player.server).mountDisk(player,stack);
+                    if(!VantFiles.fits(VantFiles.contents(data(inserted)))){notice(player,"too_large");return ItemInteractionResult.sidedSuccess(level.isClientSide);}
                     assignMount(inserted);
                     machine.disks.add(inserted);
                     machine.revision++;
-                    if(!player.isCreative())stack.shrink(1);
+                    machine.touch();
+                    machine.syncAppearance();
+                    stack.shrink(1);
+                    VbotSounds.play(player.serverLevel(),pos,VbotSounds.CD_INSERT.get(),VbotSounds.DRIVE_VOLUME);
                     log(player,machine,"insert",inserted.getHoverName().getString());
                     notice(player,"inserted");
                 }
@@ -297,48 +583,332 @@ final class Vant extends SavedData {
         }
         @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player user,BlockHitResult hit){
             if(user instanceof ServerPlayer player&&level.getBlockEntity(pos) instanceof Machine machine){
-                if(machine.claim(player))get(player.server).open(player,pos,false);
-                else notice(player,"denied");
+                Part part=part(state,hit);
+                if(part==Part.CASE)return InteractionResult.PASS;
+                var vant=get(player.server);
+                if(part==Part.KEYBOARD&&(vant.menuInUse(machine)||vant.cellFit.active(player)||TerminalKeyboard.active(player))){
+                    notice(player,"terminal_busy");
+                    return InteractionResult.FAIL;
+                }
+                switch(part){
+                    case ON,OFF->{
+                        machine.setPower(part==Part.ON);
+                        VbotSounds.play(player.serverLevel(),pos,VbotSounds.CLICK.get(),VbotSounds.CLICK_VOLUME);
+                    }
+                    case KEYBOARD->{
+                        if(!machine.powered)notice(player,"powered_off");
+                        else if(TerminalKeyboard.begin(player,machine,()->vant.open(player,pos,false)))machine.touch();
+                        else notice(player,"keyboard_blocked");
+                    }
+                    case DRIVE->vant.takePreparedDisk(player,machine);
+                    case CELL->{if(player.isShiftKeyDown())machine.takeAuthorizedCell(player);}
+                    default->{}
+                }
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         @Override protected void onRemove(BlockState state,Level level,BlockPos pos,BlockState replacement,boolean moving){
             if(!state.is(replacement.getBlock())&&level instanceof ServerLevel world&&level.getBlockEntity(pos) instanceof Machine machine){
                 get(world.getServer()).removeTerminalCode(machine);
+                EnergyWires.get(world).removeBlock(world,pos);
                 for(var stack:machine.disks)Block.popResource(level,pos,stack);
                 machine.disks.clear();
+                Block.popResource(level,pos,machine.cell);
+                machine.cell=ItemStack.EMPTY;
             }
             super.onRemove(state,level,pos,replacement,moving);
         }
     }
 
-    static final class Machine extends BlockEntity {
-        private UUID owner;
-        private String terminalCode="";
+    static final class Machine extends BlockEntity implements VantMonitor {
+        boolean powered=true;
+        int tint=0xffffff;
+        static final int FRAME_W=384, FRAME_H=256;
+        static final long IDLE_TICKS=5*60*20;
+        @Override public boolean powered(){return powered;}
+        @Override public long audioPowerOn(){return audioPowerOn;}
+        @Override public int tint(){return tint;}
+        @Override public byte[] frame(){return monitorFrame;}
+        @Override public CompoundTag standby(){return passiveDesktop;}
+        byte[] monitorFrame=new byte[0];
+        ItemStack cell=ItemStack.EMPTY;
+        long cellInserted;
+        long audioPowerOn=-1;
+        private int modules;
+
+        void seatCell(ServerPlayer player,ItemStack held){
+            if(!cell.isEmpty()){notice(player,"cell_occupied");return;}
+            long time=EnergyCell.clock(player.serverLevel());
+            EnergyCell.update(held,time,false);
+            if(held.isEmpty())return;
+            cell=held.split(1);
+            EnergyCell.activate(cell,time,0);
+            cellInserted=player.serverLevel().getGameTime()-28;
+            touch();
+            syncAppearance();
+        }
+
+        private UUID cellReleasePlayer;
+        private ItemStack cellReleaseStack=ItemStack.EMPTY;
+        private long cellReleaseUntil;
+
+        private void authorizeCellRelease(ServerPlayer player){
+            cellReleasePlayer=player.getUUID();
+            cellReleaseStack=cell;
+            cellReleaseUntil=player.serverLevel().getGameTime()+30*20L;
+        }
+
+        private void takeAuthorizedCell(ServerPlayer player){
+            if(cell.isEmpty())return;
+            if(!player.getUUID().equals(cellReleasePlayer)||cellReleaseStack!=cell
+                    ||player.serverLevel().getGameTime()>=cellReleaseUntil){
+                notice(player,"cell_release_required");
+                return;
+            }
+            cellReleasePlayer=null;
+            cellReleaseStack=ItemStack.EMPTY;
+            removeCell(player);
+            notice(player,"cell_released");
+        }
+
+        private void removeCell(ServerPlayer player){
+            if(cell.isEmpty())return;
+            var removed=cell;
+            cell=ItemStack.EMPTY;
+            EnergyCell.update(removed,EnergyCell.clock(player.serverLevel()),false);
+            if(!removed.isEmpty()){
+                int remaining=EnergyCell.CAPACITY-removed.getDamageValue();
+                if(remaining>=2){
+                    removed.setDamageValue(EnergyCell.CAPACITY-remaining/2);
+                    player.getInventory().placeItemBackInInventory(removed);
+                }
+            }
+            touch();
+            syncAppearance();
+        }
+
+        private void bunkerView(CompoundTag view){
+            view.putBoolean("BunkerDimension",level!=null&&level.dimension().equals(Bunkers.KEY));
+            view.putInt("CellEnergy",cell.isEmpty()?0:EnergyCell.CAPACITY-cell.getDamageValue());
+            view.putBoolean("CellInstalled",!cell.isEmpty());
+            view.putInt("ConnectedModules",modules);
+            if(level instanceof ServerLevel server){
+                var storage=EnergyWires.get(server).storageStats(server,worldPosition);
+                view.putInt("ConnectedModules",modules+storage.count()+storage.recyclers());
+                view.putInt("StorageCapacity",storage.capacity());
+                view.putInt("StoredEnergy",storage.stored());
+                view.putInt("GridEnergy",storage.available());
+            }
+        }
+
+        CompoundTag passiveDesktop=new CompoundTag();
+        private CompoundTag windowLayout=new CompoundTag();
+        private Viewer activeViewer;
+        private long idleUntil;
+        private String preparedMount="";
+
+        void touch(){
+            if(!powered||level==null)return;
+            long deadline=level.getGameTime()+IDLE_TICKS;
+            if(idleUntil!=deadline){
+                idleUntil=deadline;
+                setChanged();
+            }
+        }
+
+        void setPower(boolean value){
+            if(value==powered){
+                if(value)touch();
+                return;
+            }
+            powered=value;
+            audioPowerOn=value&&level!=null?level.getGameTime():-1;
+            if(value)touch();
+            else{
+                idleUntil=0;
+                monitorFrame=new byte[0];
+                if(level instanceof ServerLevel world)VantAudio.stop(world.getServer(),audioId(world,worldPosition));
+            }
+            syncAppearance();
+        }
+
+        private void tickPower(){
+            if(level instanceof ServerLevel world&&world.getGameTime()%20==0){
+                if(EnergyCell.update(cell,EnergyCell.clock(world),true))syncAppearance();
+                if(activeViewer!=null&&world.getGameTime()%100==0){
+                    var connected=new HashSet<BlockPos>();
+                    for(int i=0;i<3;i++)connected.addAll(PowerCables.connectedDevices(world,worldPosition,i,false));
+                    if(modules!=connected.size()){modules=connected.size();syncAppearance();}
+                }
+            }
+            if(!powered||level==null)return;
+            if(idleUntil==0)touch();
+            else if(level.getGameTime()>=idleUntil)setPower(false);
+        }
+
+        private CompoundTag passiveView(){
+            var out=VbotDesktopState.publicView(workspace(this),windowLayout);
+            if(out.getBoolean("Locked"))return out;
+            bunkerView(out);
+            out.putString("TerminalCode",terminalCode);
+            out.putInt("Credits",desktop.getInt("Credits"));
+            out.put("Layout",desktop.getCompound("Layout").copy());
+            var locked=out.getCompound("LockedApps");
+            if(!locked.getBoolean("terrain"))out.put("Files",list(desktop.getCompound("Files")));
+            if(!locked.getBoolean("depart"))out.put("Routes",list(desktop.getCompound("Files")));
+            if(!locked.getBoolean("shop")){
+                out.put("Products",products(false));
+                out.put("Unlocked",desktop.getCompound("Products").copy());
+            }
+            if(!locked.getBoolean("settings"))writeZone(out);
+            var icons=new ListTag();
+            for(var stack:disks){
+                var row=new CompoundTag();
+                row.putString("Name",stack.getHoverName().getString());
+                row.putString("Mount",mount(stack));
+                icons.add(row);
+            }
+            out.put("DiskIcons",icons);
+            return out;
+        }
+
+        void refreshPassiveDesktop(){
+            var current=passiveView();
+            if(!current.equals(passiveDesktop)){
+                passiveDesktop=current;
+                var state=getBlockState();
+                if(level!=null)level.sendBlockUpdated(worldPosition,state,state,Block.UPDATE_CLIENTS);
+            }
+        }
+
+        void syncAppearance(){
+            if(level instanceof ServerLevel)passiveDesktop=passiveView();
+            setChanged();
+            var state=getBlockState();
+            if(level!=null)level.sendBlockUpdated(worldPosition,state,state,Block.UPDATE_CLIENTS);
+        }
+
+        private void writeAppearance(CompoundTag tag){
+            tag.putBoolean("Powered",powered);
+            tag.putInt("Tint",tint);
+        }
+
+        private void readAppearance(CompoundTag tag){
+            powered=!tag.contains("Powered")||tag.getBoolean("Powered");
+            tint=tag.contains("Tint")?tag.getInt("Tint"):0xffffff;
+        }
+        private String terminalCode="",departurePath="";
+        private long departureSeed,departureReady;
+        private boolean departureCalibrated;
+        private int zoneWidth=3,zoneDepth=3,zoneHeight=3;
+        private boolean showZone;
         private final CompoundTag desktop=new CompoundTag();
         private final List<ItemStack> disks=new ArrayList<>();
         private long ready;
         private int pendingSlot=-1, duration, revision;
         private String operation="";
         Machine(BlockPos pos,BlockState state){super(ENTITY.get(),pos,state);}
+        AABB departureArea(){
+            Direction forward=getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+            Direction side=forward.getClockWise();
+            BlockPos start=worldPosition.relative(forward).relative(side,-zoneWidth/2);
+            BlockPos end=worldPosition.relative(forward,zoneDepth).relative(side,(zoneWidth-1)/2);
+            return new AABB(Math.min(start.getX(),end.getX()),worldPosition.getY(),Math.min(start.getZ(),end.getZ()),
+                    Math.max(start.getX(),end.getX())+1,worldPosition.getY()+zoneHeight,Math.max(start.getZ(),end.getZ())+1);
+        }
+
+        boolean showDepartureZone(){return showZone;}
+
+        private void writeZone(CompoundTag tag){
+            tag.putInt("ZoneWidth",zoneWidth);tag.putInt("ZoneDepth",zoneDepth);tag.putInt("ZoneHeight",zoneHeight);
+            tag.putBoolean("ShowZone",showZone);
+        }
+
+        private void readZone(CompoundTag tag){
+            zoneWidth=tag.contains("ZoneWidth")?Math.clamp(tag.getInt("ZoneWidth"),1,11):3;
+            zoneDepth=tag.contains("ZoneDepth")?Math.clamp(tag.getInt("ZoneDepth"),1,11):3;
+            zoneHeight=tag.contains("ZoneHeight")?Math.clamp(tag.getInt("ZoneHeight"),1,8):3;
+            showZone=tag.getBoolean("ShowZone");
+        }
+
+        void configureZone(int width,int depth,int height,boolean visible){
+            zoneWidth=width;zoneDepth=depth;zoneHeight=height;showZone=visible;
+            setChanged();
+            var state=getBlockState();
+            if(level!=null)level.sendBlockUpdated(worldPosition,state,state,Block.UPDATE_CLIENTS);
+        }
+
+        @Override public CompoundTag getUpdateTag(HolderLookup.Provider access){
+            var tag=new CompoundTag();
+            writeZone(tag);
+            writeAppearance(tag);
+            tag.putLong("AudioPowerOn",audioPowerOn);
+            if(!cell.isEmpty())tag.put("Cell",cell.save(access));
+            tag.putLong("CellInserted",cellInserted);
+            tag.putByteArray("Monitor",monitorFrame);
+            tag.put("PassiveDesktop",passiveDesktop.isEmpty()&&level instanceof ServerLevel?passiveView():passiveDesktop.copy());
+            return tag;
+        }
+
+        @Override public void handleUpdateTag(CompoundTag tag,HolderLookup.Provider access){
+            readZone(tag);
+            readAppearance(tag);
+            audioPowerOn=tag.contains("AudioPowerOn")?tag.getLong("AudioPowerOn"):-1;
+            cell=ItemStack.parseOptional(access,tag.getCompound("Cell"));
+            cellInserted=tag.getLong("CellInserted");
+            monitorFrame=tag.getByteArray("Monitor");
+            passiveDesktop=tag.getCompound("PassiveDesktop");
+        }
+
+        @Override public void onDataPacket(net.minecraft.network.Connection connection,
+                net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket packet,HolderLookup.Provider access){
+            handleUpdateTag(packet.getTag(),access);
+        }
+
+        @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket(){
+            return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
+        }
+
+        private void selectDeparture(String path,long seed){
+            departurePath=path;
+            departureSeed=seed;
+            departureReady=0;
+            departureCalibrated=false;
+            setChanged();
+        }
+
+        private void advanceDeparture(long now){
+            if(departureReady>0&&now>=departureReady){
+                departureCalibrated=true;
+                departureReady=0;
+                VantWorkspace.log(workspace(this),now,"departure_calibrated",departurePath);
+                setChanged();
+            }
+        }
+
         @Override public void onLoad(){
             super.onLoad();
             if(getLevel() instanceof ServerLevel world&&world.getServer().overworld()!=null)
                 get(world.getServer()).terminalCode(this);
         }
 
-        boolean claim(ServerPlayer player){
-            if(owner==null){owner=player.getUUID();setChanged();}
-            return owner.equals(player.getUUID());
-        }
-        boolean owns(ServerPlayer player){return player.getUUID().equals(owner);}
         @Override protected void saveAdditional(CompoundTag tag,HolderLookup.Provider access){
             super.saveAdditional(tag,access);
-            if(owner!=null)tag.putUUID("Owner",owner);
+            writeAppearance(tag);
+            if(!cell.isEmpty())tag.put("Cell",cell.save(access));
+            tag.putLong("CellInserted",cellInserted);
+            tag.putLong("IdleUntil",idleUntil);
+            tag.put("WindowLayout",windowLayout.copy());
+            tag.putString("PreparedMount",preparedMount);
             var contents=new ListTag();
             for(ItemStack item:disks)contents.add(item.save(access));
             tag.put("Disks",contents);
             tag.put("Desktop",desktop.copy());
+            writeZone(tag);
+            tag.putString("DeparturePath",departurePath);
+            tag.putLong("DepartureSeed",departureSeed);
+            tag.putLong("DepartureReady",departureReady);
+            tag.putBoolean("DepartureCalibrated",departureCalibrated);
             if(!terminalCode.isEmpty())tag.putString("TerminalCode",terminalCode);
             tag.putLong("Ready",ready);
             tag.putInt("Duration",duration);
@@ -347,10 +917,20 @@ final class Vant extends SavedData {
         }
         @Override protected void loadAdditional(CompoundTag tag,HolderLookup.Provider access){
             super.loadAdditional(tag,access);
-            owner=tag.hasUUID("Owner")?tag.getUUID("Owner"):null;
+            readAppearance(tag);
+            cell=ItemStack.parseOptional(access,tag.getCompound("Cell"));
+            cellInserted=tag.getLong("CellInserted");
+            idleUntil=tag.getLong("IdleUntil");
+            windowLayout=tag.getCompound("WindowLayout");
+            preparedMount=tag.getString("PreparedMount");
             disks.clear();
             for(String key:List.copyOf(desktop.getAllKeys()))desktop.remove(key);
             desktop.merge(tag.getCompound("Desktop"));
+            readZone(tag);
+            departurePath=tag.getString("DeparturePath");
+            departureSeed=tag.getLong("DepartureSeed");
+            departureReady=tag.getLong("DepartureReady");
+            departureCalibrated=tag.getBoolean("DepartureCalibrated");
             terminalCode=tag.getString("TerminalCode");
             for(Tag raw:tag.getList("Disks",Tag.TAG_COMPOUND))
                 ItemStack.parse(access,raw).filter(Vant::isDisc).ifPresent(stack->{
@@ -368,16 +948,30 @@ final class Vant extends SavedData {
     private static void notice(ServerPlayer player,String message){
         HudNotices.send(player,UiText.component("vant."+message));
     }
+    private boolean menuInUse(Machine machine){
+        return machine.activeViewer!=null||TerminalKeyboard.reserved(machine);
+    }
+
     private void open(ServerPlayer player,BlockPos pos,boolean admin){
+        var terminal=!admin&&player.serverLevel().getBlockEntity(pos) instanceof Machine machine?machine:null;
+        if(!admin&&(terminal==null||!terminal.powered))return;
+        if(terminal!=null&&(menuInUse(terminal)||cellFit.active(player))){
+            TerminalKeyboard.stop(player,terminal);
+            notice(player,"terminal_busy");return;
+        }
         player.closeContainer();
         var viewer=new Viewer(player.getRandom().nextLong(),player.serverLevel(),pos==null?null:pos.immutable(),admin,new Discovery(),new VantWorkspace.Session());
-        viewers.put(player.getUUID(),viewer);
+        releaseViewer(player,viewers.put(player.getUUID(),viewer));
+        if(terminal!=null){
+            terminal.activeViewer=viewer;
+            terminal.touch();
+        }
         send(player,viewer,true,"");
     }
     private static Machine machine(ServerPlayer player,Viewer viewer){
         if(viewer.admin()||player.serverLevel()!=viewer.level()||!player.isAlive()||player.isSpectator()||Knockout.down(player)
                 ||!viewer.pos().closerToCenterThan(player.position(),7)||!viewer.level().hasChunkAt(viewer.pos()))return null;
-        return viewer.level().getBlockEntity(viewer.pos()) instanceof Machine machine&&machine.owns(player)?machine:null;
+        return viewer.level().getBlockEntity(viewer.pos()) instanceof Machine machine&&machine.powered&&machine.activeViewer==viewer?machine:null;
     }
 
     static String folder(String name){return name.replaceAll("[/\\\\\\p{Cntrl}]","_").strip();}
@@ -415,14 +1009,18 @@ final class Vant extends SavedData {
     private static BunkerEconomy.Product product(String key){
         try{return BunkerEconomy.Product.valueOf(key);}catch(IllegalArgumentException error){return null;}
     }
-    private static ListTag products(){
+    private static ListTag products(boolean activeOnly){
         var result=new ListTag();
         for(var product:BunkerEconomy.Product.values()){
+            var item=product.item();
+            boolean retired=LegacyAccess.retiredItem(item);
+            if(activeOnly&&retired)continue;
             var row=new CompoundTag();
             row.putString("Id",product.name());
-            row.putString("Item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(product.item()).toString());
+            row.putString("Item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString());
             row.putInt("Cost",product.cost);
             row.putInt("Count",product.count);
+            row.putBoolean("Retired",retired);
             result.add(row);
         }
         return result;
@@ -441,7 +1039,8 @@ final class Vant extends SavedData {
             int amount=request.getInt("Value");
             if(amount<0||amount>CAPACITY)return "invalid_amount";
             row.putInt("Value",amount);
-        }else{
+        }
+        {
             var locations=RaidLocations.get(player.server);
             String location=request.getString("Location");
             if(!location.isEmpty()){
@@ -463,13 +1062,16 @@ final class Vant extends SavedData {
             var selected=new ListTag();
             var unique=new HashSet<String>();
             for(Tag raw:request.getList("Products",Tag.TAG_STRING)){
-                if(product(raw.getAsString())==null)return "invalid_disk";
+                var selectedProduct=product(raw.getAsString());
+                if(selectedProduct==null||LegacyAccess.retiredItem(selectedProduct.item()))return "invalid_disk";
                 if(unique.add(raw.getAsString()))selected.add(raw.copy());
             }
             row.put("Products",selected);
+            var firmware=VantFiles.firmware(request);
+            row.put("Firmware",firmware);
             int files=recordLocations(player,row).size();
-            if(files==0&&selected.isEmpty())return "empty_disk";
-            if(size(row,files)>MAX_SIZE)return "too_large";
+            if(files==0&&selected.isEmpty()&&firmware.isEmpty()&&!credit)return "empty_disk";
+            if(size(row,files)>MAX_SIZE || files+(credit?1:0)+(selected.isEmpty()?0:1)+(firmware.isEmpty()?0:1)>VantFiles.MAX_FILES)return "too_large";
         }
         catalog.put(row.getString("Id"),row);
         setDirty();
@@ -479,6 +1081,10 @@ final class Vant extends SavedData {
     }
 
     private String finish(ServerPlayer player,Machine machine,Discovery scan){
+        if(scan.copyReady>0&&scan.copyReady<=now(player)){
+            scan.copyReady=0;
+            return copyFile(player,machine,scan);
+        }
         if(scan.ready>0&&scan.ready<=now(player)){
             scan.ready=0;
             if(scan.startingRevision!=machine.revision)return "scan_changed";
@@ -496,30 +1102,43 @@ final class Vant extends SavedData {
         var stack=machine.disks.get(slot);
         scan.completedName=stack.getHoverName().getString();
         if(action.equals("eject")){
-            forgetMount(machine,stack);
-            player.getInventory().placeItemBackInInventory(machine.disks.remove(slot));
-            updateScanAfterRemoval(machine,scan);
-            log(player,machine,"eject",scan.completedName);
-            return "ejected";
+            machine.preparedMount=mount(stack);
+            machine.setChanged();
+            return "eject_ready";
         }
-        var id=data(stack).getString("Id");
-        var disk=catalog.getCompound(id);
-        var files=recordLocations(player,disk);
-        if(!stack.is(DATA.get())||disk.isEmpty()||size(disk,files.size())>MAX_SIZE
-                ||files.isEmpty()&&disk.getList("Products",Tag.TAG_STRING).isEmpty())return "invalid_disk";
-        var desktop=machine.desktop;
-        var stored=branch(desktop,"Files");
-        for(Tag raw:files){
-            var file=(CompoundTag)raw;
-            stored.put(file.getString("Path"),file);
+        String result=importFiles(player,machine,stack);
+        if(result.equals("written"))log(player,machine,"write",scan.completedName);
+        return result;
+    }
+
+    private void takePreparedDisk(ServerPlayer player,Machine machine){
+        if(!machine.powered){notice(player,"powered_off");return;}
+        if(machine.preparedMount.isEmpty()){notice(player,"eject_first");return;}
+        for(var iterator=machine.disks.iterator();iterator.hasNext();){
+            var disk=iterator.next();
+            if(!mount(disk).equals(machine.preparedMount))continue;
+            if(machine.ready>0){notice(player,"busy");return;}
+            iterator.remove();
+            machine.preparedMount="";
+            forgetMount(machine,disk);
+            var viewer=viewers.get(player.getUUID());
+            if(viewer!=null&&machine.getBlockPos().equals(viewer.pos()))updateScanAfterRemoval(machine,viewer.discovery());
+            else machine.revision++;
+            player.getInventory().placeItemBackInInventory(disk);
+            machine.touch();
+            machine.syncAppearance();
+            VbotSounds.play(player.serverLevel(),machine.getBlockPos(),VbotSounds.CD_EJECT.get(),VbotSounds.DRIVE_VOLUME);
+            log(player,machine,"eject",disk.getHoverName().getString());
+            notice(player,"ejected");
+            return;
         }
-        var allowed=branch(desktop,"Products");
-        for(Tag raw:disk.getList("Products",Tag.TAG_STRING))allowed.putString(raw.getAsString(),disk.getString("Name"));
-        forgetMount(machine,stack);
-        machine.disks.remove(slot);
-        updateScanAfterRemoval(machine,scan);
-        log(player,machine,"write",scan.completedName);
-        return "written";
+        machine.preparedMount="";
+        machine.setChanged();
+        notice(player,"invalid_disk");
+    }
+
+    private static String audioId(ServerLevel level,BlockPos pos){
+        return "VBOT:"+level.dimension().location()+":"+pos.asLong();
     }
 
     private static void updateScanAfterRemoval(Machine machine,Discovery scan){
@@ -528,11 +1147,13 @@ final class Vant extends SavedData {
         if(known)scan.revision=machine.revision;
     }
 
-    private static int credits(ServerPlayer player,Machine machine){
-        return machine.desktop.getInt("Credits")+machine.disks.stream().mapToInt(Vant::value).sum();
+    private int credits(ServerPlayer player,Machine machine){
+        long total=machine.desktop.getInt("Credits");
+        for(String id:walletFiles(machine))total+=wallets.getInt(id);
+        return (int)Math.min(Integer.MAX_VALUE,total);
     }
 
-    private static String order(ServerPlayer player,Machine machine,ListTag requested){
+    private String order(ServerPlayer player,Machine machine,ListTag requested){
         var account=machine.desktop;
         var allowed=branch(account,"Products");
         var unique=new HashSet<String>();
@@ -542,7 +1163,7 @@ final class Vant extends SavedData {
         for(Tag entry:requested){
             String key=entry.getAsString();
             var product=product(key);
-            if(product==null||!allowed.contains(key)||!unique.add(key))return "invalid_order";
+            if(product==null||LegacyAccess.retiredItem(product.item())||!allowed.contains(key)||!unique.add(key))return "invalid_order";
             if(product==BunkerEconomy.Product.LOADOUT_EXTENDED){
                 if(BunkerPanel.profile(player).getBoolean("LoadoutUpgrade"))return "invalid_order";
                 for(Tag existing:deliveries)if(((CompoundTag)existing).getList("Items",Tag.TAG_STRING).contains(entry))return "invalid_order";
@@ -557,10 +1178,10 @@ final class Vant extends SavedData {
         int paid=Math.min(wallet,cost);
         account.putInt("Credits",wallet-paid);
         int remainder=cost-paid;
-        for(var stack:machine.disks){
+        for(String id:walletFiles(machine)){
             if(remainder==0)break;
-            int amount=value(stack), debit=Math.min(amount,remainder);
-            if(debit>0){value(stack,amount-debit);remainder-=debit;}
+            int amount=wallets.getInt(id),debit=Math.min(amount,remainder);
+            if(debit>0){wallets.putInt(id,amount-debit);remainder-=debit;setDirty();}
         }
         var delivery=new CompoundTag();
         delivery.put("Items",items);
@@ -574,6 +1195,7 @@ final class Vant extends SavedData {
 
     private static void deliver(ServerPlayer player,Machine machine,boolean force){
         var deliveries=machine.desktop.getList("Deliveries",Tag.TAG_COMPOUND);
+        int refunded=0;
         boolean changed=false;
         for(int i=deliveries.size()-1;i>=0;i--){
             var delivery=deliveries.getCompound(i);
@@ -581,26 +1203,48 @@ final class Vant extends SavedData {
             for(Tag raw:delivery.getList("Items",Tag.TAG_STRING)){
                 var product=product(raw.getAsString());
                 if(product==null)continue;
-                if(product==BunkerEconomy.Product.LOADOUT_EXTENDED)BunkerPanel.profile(player).putBoolean("LoadoutUpgrade",true);
+                if(LegacyAccess.retiredItem(product.item()))refunded+=product.cost;
+                else if(product==BunkerEconomy.Product.LOADOUT_EXTENDED)BunkerPanel.profile(player).putBoolean("LoadoutUpgrade",true);
                 else player.getInventory().placeItemBackInInventory(new ItemStack(product.item(),product.count));
             }
             deliveries.remove(i);
             changed=true;
         }
-        if(changed){dirty(player);log(player,machine,"delivery","");notice(player,"delivered");}
+        if(refunded>0){
+            machine.desktop.putInt("Credits",machine.desktop.getInt("Credits")+refunded);
+            log(player,machine,"legacy_refunded",Integer.toString(refunded));
+        }
+        if(changed){machine.setChanged();dirty(player);log(player,machine,"delivery","");notice(player,refunded>0?"legacy_refunded":"delivered");}
+    }
+
+    static boolean startStorageFit(ServerPlayer player,EnergyStorage.Unit storage,int slot,InteractionHand hand,ItemStack held){
+        var vant=get(player.server);
+        return !TerminalKeyboard.active(player)&&!vant.viewers.containsKey(player.getUUID())
+                &&vant.cellFit.begin(player,storage,slot,hand,held);
+    }
+
+    static boolean startRecyclerFit(ServerPlayer player,PhysicalRecycler.Unit recycler,int slot,InteractionHand hand,ItemStack held){
+        var vant=get(player.server);
+        return !TerminalKeyboard.active(player)&&!vant.viewers.containsKey(player.getUUID())
+                &&vant.cellFit.begin(player,recycler,slot,hand,held);
     }
 
     static void tick(MinecraftServer server){
         boolean second=server.overworld().getGameTime()%20==0;
         var vant=get(server);
         for(var player:server.getPlayerList().getPlayers()){
+            vant.cellFit.tick(player);
+            EnergyStorageControl.tick(player);
+            RecyclerControl.tick(player);
+            if(second)EnergyWires.get(player.serverLevel()).snapshot(player);
+            TerminalKeyboard.tick(player);
             var viewer=vant.viewers.get(player.getUUID());
             if(viewer==null||viewer.admin())continue;
             var machine=machine(player,viewer);
             if(machine==null){vant.sendClose(player,viewer);continue;}
             if(second&&viewer.security().open(workspace(machine)))deliver(player,machine,false);
             var scan=viewer.discovery();
-            if(machine.ready>0&&machine.ready<=now(player)||scan.ready>0&&scan.ready<=now(player)){
+            if(machine.ready>0&&machine.ready<=now(player)||scan.ready>0&&scan.ready<=now(player)||scan.copyReady>0&&scan.copyReady<=now(player)){
                 String status=vant.finish(player,machine,scan);
                 vant.send(player,viewer,false,status);
             }
@@ -608,11 +1252,16 @@ final class Vant extends SavedData {
     }
 
     private void sendClose(ServerPlayer player,Viewer viewer){
-        viewers.remove(player.getUUID());
+        releaseViewer(player,viewers.remove(player.getUUID()));
         var data=new CompoundTag();
         data.putLong("Token",viewer.token());
         data.putBoolean("Close",true);
         PacketDistributor.sendToPlayer(player,new View(data));
+    }
+
+    static String desktopId(ServerLevel level,BlockPos pos,String kind){
+        var key=kind+":"+level.dimension().location()+":"+pos.asLong();
+        return UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
 
     private void send(ServerPlayer player,Viewer viewer,boolean opening,String status){
@@ -620,8 +1269,13 @@ final class Vant extends SavedData {
         response.putBoolean("Open",opening);
         response.putLong("Token",viewer.token());
         response.putBoolean("Admin",viewer.admin());
+        if(!viewer.admin()){
+            response.putString("DesktopId",desktopId(viewer.level(),viewer.pos(),"vb"));
+            response.putLong("TerminalPos",viewer.pos().asLong());
+        }
+
         response.putString("Status",status);
-        response.put("Products",products());
+        response.put("Products",products(viewer.admin()));
         var locations=RaidLocations.get(player.server);
         if(viewer.admin()){
             response.put("Locations",locations.zoneOptions(player));
@@ -631,15 +1285,37 @@ final class Vant extends SavedData {
             if(machine==null){sendClose(player,viewer);return;}
             if(opening)migrate(player,machine);
             var workspace=workspace(machine);
+            response.put("WindowLayout",machine.windowLayout.copy());
             VantWorkspace.snapshot(workspace,viewer.security(),response);
             if(!viewer.security().open(workspace)){
                 response.remove("Products");
                 PacketDistributor.sendToPlayer(player,new View(response));
                 return;
             }
+            if(viewer.security().allowed(workspace,"bunker"))machine.bunkerView(response);
+            response.putBoolean("CanDetachCell",!machine.cell.isEmpty()
+                    &&viewer.security().allowed(workspace,"settings"));
             response.putString("TerminalCode",terminalCode(machine));
             response.putLong("Now",now(player));
+            machine.advanceDeparture(now(player));
+            for(int i=0;i<machine.disks.size();i++){
+                var disk=machine.disks.get(i);
+                if(!data(disk).getBoolean("Materialized")){
+                    machine.disks.set(i,mountDisk(player,disk));
+                    machine.setChanged();
+                }
+            }
+            machine.writeZone(response);
+            var area=machine.departureArea();
+            response.putInt("DispatchRiders",(int)viewer.level().players().stream()
+                    .filter(rider->rider.isAlive()&&!rider.isSpectator()&&area.contains(rider.position())).count());
             var windows=machine.desktop;
+            if(viewer.security().allowed(workspace,"depart")||viewer.security().allowed(workspace,"connect")){
+                response.putString("DispatchPath",machine.departurePath);
+                response.putLong("Calibration",Math.max(0,machine.departureReady-now(player)));
+                response.putBoolean("Calibrated",machine.departureCalibrated);
+                response.putIntArray("Signal",machine.departurePath.isEmpty()?new int[0]:UesSignal.target(machine.departureSeed));
+            }
             var scan=viewer.discovery();
             if(opening&&machine.ready>0&&machine.ready<=now(player))response.putString("Status",finish(player,machine,scan));
             response.putString("CompletedName",scan.completedName);
@@ -657,9 +1333,14 @@ final class Vant extends SavedData {
             response.putInt("Credits",credits(player,machine));
             response.putInt("Wallet",machine.desktop.getInt("Credits"));
             boolean searching=scan.ready>0;
-            response.putLong("Remaining",Math.max(0,(searching?scan.ready:machine.ready)-now(player)));
-            response.putInt("Duration",searching?scan.duration:machine.duration);
-            response.putString("Operation",searching?"scan":machine.operation);
+            response.putLong("Remaining",Math.max(0,(searching?scan.ready:scan.copyReady>0?scan.copyReady:machine.ready)-now(player)));
+            response.putInt("Duration",searching?scan.duration:scan.copyReady>0?30:machine.duration);
+            response.putString("Operation",searching?"scan":scan.copyReady>0?"copy":machine.operation);
+            response.putBoolean("VpftLinked",FieldTerminal.connected(player,viewer.pos()));
+            response.put("DeviceFiles",FieldTerminal.deviceFiles(player,viewer.pos()));
+            var balances=new CompoundTag();
+            for(String code:walletFiles(machine))balances.putInt(code,wallets.getInt(code));
+            response.put("Balances",balances);
             if(machine.pendingSlot>=0&&machine.pendingSlot<machine.disks.size())
                 response.putString("PendingName",machine.disks.get(machine.pendingSlot).getHoverName().getString());
             var icons=new ListTag();
@@ -667,7 +1348,7 @@ final class Vant extends SavedData {
             for(var stack:machine.disks){
                 var icon=new CompoundTag();
                 icon.putString("Name",stack.getHoverName().getString());
-                icon.putBoolean("Credit",stack.is(CREDIT.get()));
+
                 icon.putString("Mount",mount(stack));
                 icons.add(icon);
                 if(scan.scanned(machine)&&viewer.security().allowed(workspace,"disks"))
@@ -679,17 +1360,15 @@ final class Vant extends SavedData {
             response.put("Disks",drives);
         }
         PacketDistributor.sendToPlayer(player,new View(response));
+        if(!viewer.admin()&&viewer.level().getBlockEntity(viewer.pos()) instanceof Machine terminal)
+            terminal.refreshPassiveDesktop();
     }
 
     private CompoundTag driveData(ServerPlayer player,ItemStack stack,CompoundTag icon){
-        var definition=catalog.getCompound(data(stack).getString("Id"));
-        var drive=definition.copy();
-        drive.merge(icon);
-        drive.putInt("Value",value(stack));
-        var contents=recordLocations(player,definition);
-        drive.put("Files",contents);
-        drive.putInt("Size",definition.isEmpty()?0:size(definition,contents.size()));
-        return drive;
+        var files=VantFiles.contents(data(stack));
+        var contents=VantFiles.names(files);
+        contents.merge(icon);
+        return contents;
     }
 
     private static ListTag orders(ServerPlayer player,Machine machine){
@@ -702,11 +1381,64 @@ final class Vant extends SavedData {
         return orders;
     }
 
+    private void uploadTrack(ServerPlayer player,Viewer viewer,Machine machine,CompoundTag request){
+        var scan=viewer.discovery();
+        if(request.getBoolean("Begin")){
+            String name=VantWorkspace.cleanName(request.getString("Name"));
+            int length=request.getInt("Length");
+            if(name.isBlank()||name.length()>44||length<64||length>VantTrackFiles.MAX){send(player,viewer,false,"track_invalid");return;}
+            scan.upload=new VantTrackFiles.Upload(name,length,now(player)+600);
+            return;
+        }
+        var upload=scan.upload;
+        if(upload==null)return;
+        byte[] chunk=request.getByteArray("Chunk");
+        if(now(player)>upload.expires||chunk.length==0||chunk.length>VantTrackFiles.CHUNK
+                ||request.getInt("Offset")!=upload.bytes.size()||chunk.length>upload.length-upload.bytes.size()){
+            scan.upload=null;
+            send(player,viewer,false,"track_invalid");
+            return;
+        }
+        upload.bytes.writeBytes(chunk);
+        if(upload.bytes.size()!=upload.length)return;
+        scan.upload=null;
+        var nodes=branch(workspace(machine),"Nodes");
+        if(nodes.size()>=VantWorkspace.MAX_NODES){send(player,viewer,false,"desktop_full");return;}
+        byte[] bytes=upload.bytes.toByteArray();
+        int duration=VantTrackFiles.duration(bytes);
+        if(duration<=0){send(player,viewer,false,"track_invalid");return;}
+        try{
+            String id=VantTrackFiles.store(player.server,bytes);
+            if(id.isEmpty()){send(player,viewer,false,"track_storage_full");return;}
+            var file=VantAudio.file(upload.name,id,(duration+19)/20);
+            if(file.isEmpty()){send(player,viewer,false,"track_invalid");return;}
+            file.putInt("Ticks",duration);
+            nodes.put(file.getString("Id"),file);
+            log(player,machine,"file_copy",file.getString("Name"));
+            send(player,viewer,false,"track_imported");
+        }catch(java.io.IOException error){send(player,viewer,false,"track_invalid");}
+    }
+
+    private static void rememberWindows(Machine machine,CompoundTag request){
+        if(!request.contains("WindowLayout",Tag.TAG_COMPOUND))return;
+        var layout=VbotDesktopState.validate(request.getCompound("WindowLayout"),workspace(machine));
+        if(!layout.equals(machine.windowLayout)){
+            machine.windowLayout=layout;
+            machine.syncAppearance();
+        }
+    }
+
     private void answer(ServerPlayer player,CompoundTag request){
         var viewer=viewers.get(player.getUUID());
         if(viewer==null||request.getLong("Token")!=viewer.token())return;
         String action=request.getString("Action");
-        if(action.equals("close")){viewers.remove(player.getUUID());return;}
+        if(action.equals("close")){
+            var terminal=machine(player,viewer);
+            if(terminal!=null&&viewer.security().open(workspace(terminal)))
+                rememberWindows(terminal,request);
+            releaseViewer(player,viewers.remove(player.getUUID()));
+            return;
+        }
         if(viewer.admin()){
             if(!player.hasPermissions(2)){sendClose(player,viewer);return;}
             send(player,viewer,false,action.equals("create")?create(player,request):"");
@@ -716,12 +1448,38 @@ final class Vant extends SavedData {
         if(machine==null){sendClose(player,viewer);return;}
         var workspace=workspace(machine);
         var security=viewer.security();
+        if(action.equals("key_tap")){
+            if(TerminalKeyboard.press(player,machine))
+                VbotSounds.play(player.serverLevel(),machine.getBlockPos(),VbotSounds.CLICK.get(),VbotSounds.CLICK_VOLUME);
+            machine.touch();
+            return;
+        }
+        if(action.equals("activity")){
+            machine.touch();
+            return;
+        }
+        if(!action.equals("monitor")&&!action.equals("sync")&&!action.equals("windows"))machine.touch();
+        if(action.equals("windows")){
+            if(security.open(workspace))rememberWindows(machine,request);
+            return;
+        }
         if(action.equals("unlock")){
             String app=request.getString("Id");
             if(!security.open(workspace)&&!app.equals("desktop"))return;
             String result=security.verify(workspace,app,request.getString("Password"),now(player));
             if(result.equals("unlocked")&&VantWorkspace.APPS.contains(app))log(player,machine,"app_open",app);
             send(player,viewer,false,result);
+            return;
+        }
+        if(action.equals("monitor")){
+            byte[] frame=request.getByteArray("Frame");
+            if(frame.length!=0&&(!security.open(workspace)||!VbotMonitorFrame.valid(frame)
+                    ||viewer.discovery().nextMonitor>now(player)))return;
+            if(!java.util.Arrays.equals(frame,machine.monitorFrame)){
+                machine.monitorFrame=frame;
+                machine.syncAppearance();
+            }
+            if(frame.length!=0)viewer.discovery().nextMonitor=now(player)+8;
             return;
         }
         if(!security.open(workspace)){send(player,viewer,false,"password_required");return;}
@@ -740,14 +1498,40 @@ final class Vant extends SavedData {
             String result=security.setPassword(workspace,request.getString("Id"),request.getString("Old"),
                     request.getString("New"),now(player));
             if(result.equals("password_saved")){
+                if(request.getString("Id").equals("desktop"))machine.monitorFrame=new byte[0];
+                machine.syncAppearance();
                 log(player,machine,"password","");
             }
             send(player,viewer,false,result);
             return;
         }
+        if(action.equals("cell_release_arm")){
+            if(!security.allowed(workspace,"settings")){
+                send(player,viewer,false,"denied");
+            }else if(machine.cell.isEmpty()){
+                send(player,viewer,false,"cell_release_missing");
+            }else{
+                machine.authorizeCellRelease(player);
+                send(player,viewer,false,"cell_release_armed");
+                notice(player,"cell_release_armed");
+            }
+            return;
+        }
+        if(action.equals("departure_zone")){
+            if(!security.allowed(workspace,"settings")){send(player,viewer,false,"password_required");return;}
+            int width=request.getInt("ZoneWidth"),depth=request.getInt("ZoneDepth"),height=request.getInt("ZoneHeight");
+            if(width<1||width>11||depth<1||depth>11||height<1||height>8){
+                send(player,viewer,false,"dispatch_bad_zone");
+                return;
+            }
+            machine.configureZone(width,depth,height,request.getBoolean("ShowZone"));
+            log(player,machine,"departure_zone",width+"×"+depth+"×"+height);
+            send(player,viewer,false,"desktop_saved");
+            return;
+        }
         if(action.startsWith("desktop_")){
             String operation=action.substring(8);
-            if((operation.equals("density")||operation.equals("sort"))&&!security.allowed(workspace,"settings")
+            if(operation.equals("sort")&&!security.allowed(workspace,"settings")
                     ||operation.equals("delete")&&!security.allowed(workspace,"trash")
                     ||((operation.equals("edit")&&VantWorkspace.node(workspace,request.getString("Id")).getString("Kind").equals("picture"))
                         ||(operation.equals("make")&&request.getString("Kind").equals("picture")))&&!security.allowed(workspace,"paint")){
@@ -798,12 +1582,19 @@ final class Vant extends SavedData {
             send(player,viewer,false,message);
             return;
         }
-        if((Set.of("scan","write","eject","fund","transfer").contains(action)&&!security.allowed(workspace,"disks"))
+        if((Set.of("scan","write","eject","fund","transfer","copy_file").contains(action)&&!security.allowed(workspace,"disks"))
                 ||action.equals("order")&&!security.allowed(workspace,"shop")
-                ||action.equals("depart")&&!security.allowed(workspace,"depart")){
+                ||(action.equals("depart")||action.equals("prepare_depart"))&&!security.allowed(workspace,"depart")
+                ||action.equals("tune_depart")&&!security.allowed(workspace,"connect")
+                ||(action.equals("music")||action.equals("track_add")||action.equals("track_upload"))&&!security.allowed(workspace,"music")){
             send(player,viewer,false,"password_required");
             return;
         }
+        if(action.equals("track_upload")){
+            uploadTrack(player,viewer,machine,request);
+            return;
+        }
+        machine.advanceDeparture(now(player));
         String status=finish(player,machine,scan);
         if(action.equals("sync")){send(player,viewer,false,status);return;}
         if(action.equals("layout")){
@@ -820,7 +1611,7 @@ final class Vant extends SavedData {
             scan.revision=-1;
             return;
         }
-        if(machine.ready>0||scan.ready>0){send(player,viewer,false,"busy");return;}
+        if(machine.ready>0||scan.ready>0||scan.copyReady>0){send(player,viewer,false,"busy");return;}
         if(action.equals("scan")){
             scan.revision=-1;
             scan.startingRevision=machine.revision;
@@ -845,30 +1636,106 @@ final class Vant extends SavedData {
         ItemStack stack=slot>=0&&slot<machine.disks.size()?machine.disks.get(slot):ItemStack.EMPTY;
         switch(action){
             case "write","eject"->{
-                var def=catalog.getCompound(data(stack).getString("Id"));
-                if(stack.isEmpty()||action.equals("write")&&(!stack.is(DATA.get())||def.isEmpty()
-                        ||size(def,recordLocations(player,def).size())>MAX_SIZE)){status="invalid_disk";break;}
+                if(stack.isEmpty()||action.equals("write")&&VantFiles.contents(data(stack)).isEmpty()){status="invalid_disk";break;}
                 machine.pendingSlot=slot;
                 machine.operation=action;
                 machine.duration=action.equals("eject")?60:40+player.getRandom().nextInt(61);
                 machine.ready=now(player)+machine.duration;
                 machine.setChanged();
             }
-            case "fund","transfer"->{
-                status=moveCredits(player,machine,stack,request,action.equals("transfer"));
-                if(status.equals("transferred"))log(player,machine,"transfer",Integer.toString(request.getInt("Value")));
+            case "copy_file"->{
+                String id=request.getString("Id"),mount=request.getString("Mount");
+                var file=VantWorkspace.node(workspace,id);
+                if(file.isEmpty()||file.getString("Kind").equals("folder")||
+                        machine.disks.stream().noneMatch(disk->mount(disk).equals(mount))){status="invalid_disk";break;}
+                scan.copyNode=id;scan.copyMount=mount;scan.copyRevision=machine.revision;
+                scan.copyReady=now(player)+30;
+                status="";
+            }
+            case "wallet_transfer"->status=moveCredits(machine,request);
+            case "track_add"->{
+                if(!player.hasPermissions(2)){status="denied";break;}
+                var nodes=branch(workspace,"Nodes");
+                if(nodes.size()>=VantWorkspace.MAX_NODES){status="desktop_full";break;}
+                var file=VantAudio.file(request.getString("Name"),request.getString("Sound"),request.getInt("Seconds"));
+                if(file.isEmpty()){status="bad_name";break;}
+                nodes.put(file.getString("Id"),file);
+                log(player,machine,"file_copy",file.getString("Name"));
+                status="desktop_saved";
+            }
+            case "music"->{
+                var file=VantWorkspace.node(workspace,request.getString("Id"));
+                VantAudio.control(player,audioId(viewer.level(),viewer.pos()),
+                        net.minecraft.world.phys.Vec3.atCenterOf(viewer.pos()),false,file,VantAudio.queue(workspace.getCompound("Nodes"),request),request);
+            }
+            case "get_device_file"->{
+                var nodes=branch(workspace,"Nodes");
+                var file=FieldTerminal.fromDevice(player,viewer.pos(),request.getString("Id"));
+                if(file.isEmpty()){status="port_required";break;}
+                if(!nodes.contains(file.getString("Id"))&&nodes.size()>=VantWorkspace.MAX_NODES){status="desktop_full";break;}
+                file.remove("Parent");
+                nodes.put(file.getString("Id"),file);
+                log(player,machine,"file_copy",file.getString("Name"));
+                status="file_copied";
+            }
+            case "install_vpft"->{
+                String id=request.getString("Id");
+                var original=VantWorkspace.node(workspace,id);
+                if(!FieldTerminal.connected(player,viewer.pos())){status="port_required";break;}
+                if(original.isEmpty()){status="desktop_missing";break;}
+                var file=original.copy();
+                file.putString("Id",id);
+                if(file.getString("Kind").equals("firmware")){
+                    if(!FieldTerminal.install(player,viewer.pos(),file)){status="already_installed";break;}
+                    status="firmware_installed";
+                }else if(FieldTerminal.receiveFile(player,viewer.pos(),file)){
+                    status="device_moved";
+                }else{status="device_file_unsupported";break;}
+                removeFile(machine,id,file);
+                log(player,machine,"file_move",file.getString("Name"));
             }
             case "order"->status=order(player,machine,request.getList("Products",Tag.TAG_STRING));
+            case "prepare_depart"->{
+                String path=request.getString("Path");
+                var file=machine.desktop.getCompound("Files").getCompound(path);
+                if(liveLocation(RaidLocations.get(player.server),file)==null){
+                    machine.selectDeparture("",0);
+                    status="invalid_path";
+                }else if(!path.equals(machine.departurePath)){
+                    machine.selectDeparture(path,player.getRandom().nextLong());
+                    status="dispatch_selected";
+                }
+            }
+            case "tune_depart"->{
+                if(machine.departurePath.isEmpty())status="dispatch_need_location";
+                else if(machine.departureCalibrated||machine.departureReady>0)status="veot_busy";
+                else if(!UesSignal.matches(machine.departureSeed,request.getIntArray("Values")))status="veot_retry";
+                else{
+                    machine.departureReady=now(player)+UesSignal.HOLD_TICKS;
+                    machine.setChanged();
+                    status="";
+                }
+            }
             case "depart"->{
+                String path=request.getString("Path");
                 var locations=RaidLocations.get(player.server);
-                var file=machine.desktop.getCompound("Files").getCompound(request.getString("Path"));
+                var file=machine.desktop.getCompound("Files").getCompound(path);
                 var destination=liveLocation(locations,file);
+                var zone=machine.departureArea();
                 if(destination==null)status="invalid_path";
+                else if(!machine.departureCalibrated||!path.equals(machine.departurePath))status="veot_need_calibration";
+                else if(!zone.contains(player.position()))status="dispatch_stand_in_zone";
                 else if(ToxinIllness.interrupt(player))status="busy";
                 else{
-                    Raids.deployFromVant(player,destination);
+                    var group=player.serverLevel().players().stream().filter(member->member.isAlive()&&!member.isSpectator()
+                            &&zone.contains(member.position())).toList();
+                    int sent=Raids.deployGroup(player,group,destination);
+                    if(sent>0){
+                        machine.selectDeparture("",0);
+                        log(player,machine,"departure",path+" / "+sent);
+                    }
                     if(player.serverLevel()!=viewer.level()){sendClose(player,viewer);return;}
-                    status="departure_failed";
+                    status=sent>0?"dispatch_partial":"departure_failed";
                 }
             }
             default->status="invalid_disk";
@@ -876,21 +1743,18 @@ final class Vant extends SavedData {
         send(player,viewer,false,status);
     }
 
-    private static String moveCredits(ServerPlayer player,Machine machine,ItemStack target,CompoundTag request,boolean transfer){
+    private String moveCredits(Machine machine,CompoundTag request){
+        String source=request.getString("From"),target=request.getString("To");
         int amount=request.getInt("Value");
-        if(!target.is(CREDIT.get())||amount<=0||amount>CAPACITY-value(target))return "invalid_amount";
-        if(transfer){
-            int source=request.getInt("From");
-            if(source<0||source>=machine.disks.size())return "invalid_disk";
-            var origin=machine.disks.get(source);
-            if(origin==target||value(origin)<amount)return "insufficient";
-            value(origin,value(origin)-amount);
-        }else{
-            var account=machine.desktop;
-            if(account.getInt("Credits")<amount)return "insufficient";
-            account.putInt("Credits",account.getInt("Credits")-amount);
-        }
-        value(target,value(target)+amount);
+        var available=walletFiles(machine);
+        if(!available.contains(target)||(!source.isEmpty()&&!available.contains(source))||source.equals(target))return "invalid_disk";
+        if(amount<=0||amount>CAPACITY-wallets.getInt(target))return "invalid_amount";
+        int balance=source.isEmpty()?machine.desktop.getInt("Credits"):wallets.getInt(source);
+        if(balance<amount)return "insufficient";
+        if(source.isEmpty())machine.desktop.putInt("Credits",balance-amount);
+        else wallets.putInt(source,balance-amount);
+        wallets.putInt(target,wallets.getInt(target)+amount);
+        setDirty();
         machine.setChanged();
         return "transferred";
     }
@@ -918,7 +1782,7 @@ final class Vant extends SavedData {
                 .then(Commands.literal("deliver").executes(c->{
                     var player=c.getSource().getPlayerOrException();
                     var machine=aimedMachine(player);
-                    if(machine==null||!machine.owns(player))return 0;
+                    if(machine==null)return 0;
                     deliver(player,machine,true);return 1;
                 })));
     }
@@ -950,7 +1814,14 @@ final class Vant extends SavedData {
         var registrar=event.registrar("1");
         registrar.playToClient(View.TYPE,View.CODEC,(p,ctx)->ctx.enqueueWork(()->VantScreen.receive(p.data())));
         registrar.playToServer(Action.TYPE,Action.CODEC,(p,ctx)->ctx.enqueueWork(()->{
-            if(ctx.player() instanceof ServerPlayer player&&!Veot.receive(player,p.data()))get(player.server).answer(player,p.data());
+            if(ctx.player() instanceof ServerPlayer player){
+                var data=p.data();
+                var vant=get(player.server);
+                if(data.getBoolean("CellFit"))vant.cellFit.input(player,data);
+                else if(data.getBoolean("StorageAction"))EnergyStorageControl.answer(player,data);
+                else if(data.getBoolean("RecyclerInput"))RecyclerControl.receive(player,data);
+                else if(!Veot.receive(player,data))vant.answer(player,data);
+            }
         }));
     }
 }
