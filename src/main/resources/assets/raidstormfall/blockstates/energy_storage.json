@@ -1,0 +1,516 @@
+{
+  "variants": {
+    "facing=north,powered=false,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 0
+    },
+    "facing=north,powered=false,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 0
+    },
+    "facing=east,powered=false,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 90
+    },
+    "facing=east,powered=false,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 90
+    },
+    "facing=south,powered=false,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 180
+    },
+    "facing=south,powered=false,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 180
+    },
+    "facing=west,powered=false,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 270
+    },
+    "facing=west,powered=false,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 270
+    },
+    "facing=north,powered=true,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 0
+    },
+    "facing=north,powered=true,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 0
+    },
+    "facing=east,powered=true,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 90
+    },
+    "facing=east,powered=true,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 90
+    },
+    "facing=south,powered=true,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 180
+    },
+    "facing=south,powered=true,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 180
+    },
+    "facing=west,powered=true,skin=0": {
+      "model": "raidstormfall:block/energy_storage_finish_0",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=1": {
+      "model": "raidstormfall:block/energy_storage_finish_1",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=2": {
+      "model": "raidstormfall:block/energy_storage_finish_2",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=3": {
+      "model": "raidstormfall:block/energy_storage_finish_3",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=4": {
+      "model": "raidstormfall:block/energy_storage_finish_4",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=5": {
+      "model": "raidstormfall:block/energy_storage_finish_5",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=6": {
+      "model": "raidstormfall:block/energy_storage_finish_6",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=7": {
+      "model": "raidstormfall:block/energy_storage_finish_7",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=8": {
+      "model": "raidstormfall:block/energy_storage_finish_8",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=9": {
+      "model": "raidstormfall:block/energy_storage_finish_9",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=10": {
+      "model": "raidstormfall:block/energy_storage_finish_10",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=11": {
+      "model": "raidstormfall:block/energy_storage_finish_11",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=12": {
+      "model": "raidstormfall:block/energy_storage_finish_12",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=13": {
+      "model": "raidstormfall:block/energy_storage_finish_13",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=14": {
+      "model": "raidstormfall:block/energy_storage_finish_14",
+      "y": 270
+    },
+    "facing=west,powered=true,skin=15": {
+      "model": "raidstormfall:block/energy_storage_finish_15",
+      "y": 270
+    }
+  }
+}

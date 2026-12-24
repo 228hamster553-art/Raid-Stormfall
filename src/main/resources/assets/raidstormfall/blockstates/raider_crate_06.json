@@ -1,0 +1,260 @@
+{
+  "variants": {
+    "facing=north,skin=0": {
+      "model": "raidstormfall:block/raider_crate_06_finish_0",
+      "y": 0
+    },
+    "facing=east,skin=0": {
+      "model": "raidstormfall:block/raider_crate_06_finish_0",
+      "y": 90
+    },
+    "facing=south,skin=0": {
+      "model": "raidstormfall:block/raider_crate_06_finish_0",
+      "y": 180
+    },
+    "facing=west,skin=0": {
+      "model": "raidstormfall:block/raider_crate_06_finish_0",
+      "y": 270
+    },
+    "facing=north,skin=1": {
+      "model": "raidstormfall:block/raider_crate_06_finish_1",
+      "y": 0
+    },
+    "facing=east,skin=1": {
+      "model": "raidstormfall:block/raider_crate_06_finish_1",
+      "y": 90
+    },
+    "facing=south,skin=1": {
+      "model": "raidstormfall:block/raider_crate_06_finish_1",
+      "y": 180
+    },
+    "facing=west,skin=1": {
+      "model": "raidstormfall:block/raider_crate_06_finish_1",
+      "y": 270
+    },
+    "facing=north,skin=2": {
+      "model": "raidstormfall:block/raider_crate_06_finish_2",
+      "y": 0
+    },
+    "facing=east,skin=2": {
+      "model": "raidstormfall:block/raider_crate_06_finish_2",
+      "y": 90
+    },
+    "facing=south,skin=2": {
+      "model": "raidstormfall:block/raider_crate_06_finish_2",
+      "y": 180
+    },
+    "facing=west,skin=2": {
+      "model": "raidstormfall:block/raider_crate_06_finish_2",
+      "y": 270
+    },
+    "facing=north,skin=3": {
+      "model": "raidstormfall:block/raider_crate_06_finish_3",
+      "y": 0
+    },
+    "facing=east,skin=3": {
+      "model": "raidstormfall:block/raider_crate_06_finish_3",
+      "y": 90
+    },
+    "facing=south,skin=3": {
+      "model": "raidstormfall:block/raider_crate_06_finish_3",
+      "y": 180
+    },
+    "facing=west,skin=3": {
+      "model": "raidstormfall:block/raider_crate_06_finish_3",
+      "y": 270
+    },
+    "facing=north,skin=4": {
+      "model": "raidstormfall:block/raider_crate_06_finish_4",
+      "y": 0
+    },
+    "facing=east,skin=4": {
+      "model": "raidstormfall:block/raider_crate_06_finish_4",
+      "y": 90
+    },
+    "facing=south,skin=4": {
+      "model": "raidstormfall:block/raider_crate_06_finish_4",
+      "y": 180
+    },
+    "facing=west,skin=4": {
+      "model": "raidstormfall:block/raider_crate_06_finish_4",
+      "y": 270
+    },
+    "facing=north,skin=5": {
+      "model": "raidstormfall:block/raider_crate_06_finish_5",
+      "y": 0
+    },
+    "facing=east,skin=5": {
+      "model": "raidstormfall:block/raider_crate_06_finish_5",
+      "y": 90
+    },
+    "facing=south,skin=5": {
+      "model": "raidstormfall:block/raider_crate_06_finish_5",
+      "y": 180
+    },
+    "facing=west,skin=5": {
+      "model": "raidstormfall:block/raider_crate_06_finish_5",
+      "y": 270
+    },
+    "facing=north,skin=6": {
+      "model": "raidstormfall:block/raider_crate_06_finish_6",
+      "y": 0
+    },
+    "facing=east,skin=6": {
+      "model": "raidstormfall:block/raider_crate_06_finish_6",
+      "y": 90
+    },
+    "facing=south,skin=6": {
+      "model": "raidstormfall:block/raider_crate_06_finish_6",
+      "y": 180
+    },
+    "facing=west,skin=6": {
+      "model": "raidstormfall:block/raider_crate_06_finish_6",
+      "y": 270
+    },
+    "facing=north,skin=7": {
+      "model": "raidstormfall:block/raider_crate_06_finish_7",
+      "y": 0
+    },
+    "facing=east,skin=7": {
+      "model": "raidstormfall:block/raider_crate_06_finish_7",
+      "y": 90
+    },
+    "facing=south,skin=7": {
+      "model": "raidstormfall:block/raider_crate_06_finish_7",
+      "y": 180
+    },
+    "facing=west,skin=7": {
+      "model": "raidstormfall:block/raider_crate_06_finish_7",
+      "y": 270
+    },
+    "facing=north,skin=8": {
+      "model": "raidstormfall:block/raider_crate_06_finish_8",
+      "y": 0
+    },
+    "facing=east,skin=8": {
+      "model": "raidstormfall:block/raider_crate_06_finish_8",
+      "y": 90
+    },
+    "facing=south,skin=8": {
+      "model": "raidstormfall:block/raider_crate_06_finish_8",
+      "y": 180
+    },
+    "facing=west,skin=8": {
+      "model": "raidstormfall:block/raider_crate_06_finish_8",
+      "y": 270
+    },
+    "facing=north,skin=9": {
+      "model": "raidstormfall:block/raider_crate_06_finish_9",
+      "y": 0
+    },
+    "facing=east,skin=9": {
+      "model": "raidstormfall:block/raider_crate_06_finish_9",
+      "y": 90
+    },
+    "facing=south,skin=9": {
+      "model": "raidstormfall:block/raider_crate_06_finish_9",
+      "y": 180
+    },
+    "facing=west,skin=9": {
+      "model": "raidstormfall:block/raider_crate_06_finish_9",
+      "y": 270
+    },
+    "facing=north,skin=10": {
+      "model": "raidstormfall:block/raider_crate_06_finish_10",
+      "y": 0
+    },
+    "facing=east,skin=10": {
+      "model": "raidstormfall:block/raider_crate_06_finish_10",
+      "y": 90
+    },
+    "facing=south,skin=10": {
+      "model": "raidstormfall:block/raider_crate_06_finish_10",
+      "y": 180
+    },
+    "facing=west,skin=10": {
+      "model": "raidstormfall:block/raider_crate_06_finish_10",
+      "y": 270
+    },
+    "facing=north,skin=11": {
+      "model": "raidstormfall:block/raider_crate_06_finish_11",
+      "y": 0
+    },
+    "facing=east,skin=11": {
+      "model": "raidstormfall:block/raider_crate_06_finish_11",
+      "y": 90
+    },
+    "facing=south,skin=11": {
+      "model": "raidstormfall:block/raider_crate_06_finish_11",
+      "y": 180
+    },
+    "facing=west,skin=11": {
+      "model": "raidstormfall:block/raider_crate_06_finish_11",
+      "y": 270
+    },
+    "facing=north,skin=12": {
+      "model": "raidstormfall:block/raider_crate_06_finish_12",
+      "y": 0
+    },
+    "facing=east,skin=12": {
+      "model": "raidstormfall:block/raider_crate_06_finish_12",
+      "y": 90
+    },
+    "facing=south,skin=12": {
+      "model": "raidstormfall:block/raider_crate_06_finish_12",
+      "y": 180
+    },
+    "facing=west,skin=12": {
+      "model": "raidstormfall:block/raider_crate_06_finish_12",
+      "y": 270
+    },
+    "facing=north,skin=13": {
+      "model": "raidstormfall:block/raider_crate_06_finish_13",
+      "y": 0
+    },
+    "facing=east,skin=13": {
+      "model": "raidstormfall:block/raider_crate_06_finish_13",
+      "y": 90
+    },
+    "facing=south,skin=13": {
+      "model": "raidstormfall:block/raider_crate_06_finish_13",
+      "y": 180
+    },
+    "facing=west,skin=13": {
+      "model": "raidstormfall:block/raider_crate_06_finish_13",
+      "y": 270
+    },
+    "facing=north,skin=14": {
+      "model": "raidstormfall:block/raider_crate_06_finish_14",
+      "y": 0
+    },
+    "facing=east,skin=14": {
+      "model": "raidstormfall:block/raider_crate_06_finish_14",
+      "y": 90
+    },
+    "facing=south,skin=14": {
+      "model": "raidstormfall:block/raider_crate_06_finish_14",
+      "y": 180
+    },
+    "facing=west,skin=14": {
+      "model": "raidstormfall:block/raider_crate_06_finish_14",
+      "y": 270
+    },
+    "facing=north,skin=15": {
+      "model": "raidstormfall:block/raider_crate_06_finish_15",
+      "y": 0
+    },
+    "facing=east,skin=15": {
+      "model": "raidstormfall:block/raider_crate_06_finish_15",
+      "y": 90
+    },
+    "facing=south,skin=15": {
+      "model": "raidstormfall:block/raider_crate_06_finish_15",
+      "y": 180
+    },
+    "facing=west,skin=15": {
+      "model": "raidstormfall:block/raider_crate_06_finish_15",
+      "y": 270
+    }
+  }
+}

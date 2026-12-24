@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "heating=false": {
+      "model": "raidstormfall:block/terminal"
+    },
+    "heating=true": {
+      "model": "raidstormfall:block/terminal"
+    }
+  }
+}

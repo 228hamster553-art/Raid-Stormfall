@@ -1,0 +1,836 @@
+{
+  "variants": {
+    "facing=up,sideways=false,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0"
+    },
+    "facing=up,sideways=false,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1"
+    },
+    "facing=up,sideways=false,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2"
+    },
+    "facing=up,sideways=false,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3"
+    },
+    "facing=up,sideways=false,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4"
+    },
+    "facing=up,sideways=false,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5"
+    },
+    "facing=up,sideways=false,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6"
+    },
+    "facing=up,sideways=false,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7"
+    },
+    "facing=up,sideways=false,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8"
+    },
+    "facing=up,sideways=false,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9"
+    },
+    "facing=up,sideways=false,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10"
+    },
+    "facing=up,sideways=false,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11"
+    },
+    "facing=up,sideways=false,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12"
+    },
+    "facing=up,sideways=false,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13"
+    },
+    "facing=up,sideways=false,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14"
+    },
+    "facing=up,sideways=false,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15"
+    },
+    "facing=up,sideways=true,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0_cross"
+    },
+    "facing=up,sideways=true,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1_cross"
+    },
+    "facing=up,sideways=true,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2_cross"
+    },
+    "facing=up,sideways=true,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3_cross"
+    },
+    "facing=up,sideways=true,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4_cross"
+    },
+    "facing=up,sideways=true,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5_cross"
+    },
+    "facing=up,sideways=true,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6_cross"
+    },
+    "facing=up,sideways=true,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7_cross"
+    },
+    "facing=up,sideways=true,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8_cross"
+    },
+    "facing=up,sideways=true,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9_cross"
+    },
+    "facing=up,sideways=true,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10_cross"
+    },
+    "facing=up,sideways=true,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11_cross"
+    },
+    "facing=up,sideways=true,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12_cross"
+    },
+    "facing=up,sideways=true,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13_cross"
+    },
+    "facing=up,sideways=true,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14_cross"
+    },
+    "facing=up,sideways=true,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15_cross"
+    },
+    "facing=down,sideways=false,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14",
+      "x": 180
+    },
+    "facing=down,sideways=false,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14_cross",
+      "x": 180
+    },
+    "facing=down,sideways=true,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15_cross",
+      "x": 180
+    },
+    "facing=north,sideways=false,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14",
+      "x": 90
+    },
+    "facing=north,sideways=false,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14_cross",
+      "x": 90
+    },
+    "facing=north,sideways=true,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15_cross",
+      "x": 90
+    },
+    "facing=east,sideways=false,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=false,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=east,sideways=true,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15_cross",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south,sideways=false,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=false,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=south,sideways=true,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15_cross",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west,sideways=false,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=false,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=0": {
+      "model": "raidstormfall:block/cable_clamp_finish_0_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=1": {
+      "model": "raidstormfall:block/cable_clamp_finish_1_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=2": {
+      "model": "raidstormfall:block/cable_clamp_finish_2_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=3": {
+      "model": "raidstormfall:block/cable_clamp_finish_3_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=4": {
+      "model": "raidstormfall:block/cable_clamp_finish_4_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=5": {
+      "model": "raidstormfall:block/cable_clamp_finish_5_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=6": {
+      "model": "raidstormfall:block/cable_clamp_finish_6_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=7": {
+      "model": "raidstormfall:block/cable_clamp_finish_7_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=8": {
+      "model": "raidstormfall:block/cable_clamp_finish_8_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=9": {
+      "model": "raidstormfall:block/cable_clamp_finish_9_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=10": {
+      "model": "raidstormfall:block/cable_clamp_finish_10_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=11": {
+      "model": "raidstormfall:block/cable_clamp_finish_11_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=12": {
+      "model": "raidstormfall:block/cable_clamp_finish_12_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=13": {
+      "model": "raidstormfall:block/cable_clamp_finish_13_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=14": {
+      "model": "raidstormfall:block/cable_clamp_finish_14_cross",
+      "x": 90,
+      "y": 270
+    },
+    "facing=west,sideways=true,skin=15": {
+      "model": "raidstormfall:block/cable_clamp_finish_15_cross",
+      "x": 90,
+      "y": 270
+    }
+  }
+}

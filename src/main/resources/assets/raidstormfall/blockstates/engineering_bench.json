@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "fast=false": {
+      "model": "raidstormfall:block/engineering_bench"
+    },
+    "fast=true": {
+      "model": "raidstormfall:block/engineering_bench_fast"
+    }
+  }
+}

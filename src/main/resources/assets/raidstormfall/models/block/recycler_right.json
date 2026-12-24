@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "raidstormfall:block/recycler_right",
+    "south": "raidstormfall:block/recycler_casing",
+    "east": "raidstormfall:block/recycler_casing",
+    "west": "raidstormfall:block/recycler_casing",
+    "up": "raidstormfall:block/recycler_casing",
+    "down": "raidstormfall:block/recycler_casing",
+    "particle": "raidstormfall:block/recycler_casing"
+  }
+}

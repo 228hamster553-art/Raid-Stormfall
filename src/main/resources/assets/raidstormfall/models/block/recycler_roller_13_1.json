@@ -1,0 +1,144 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "0": "raidstormfall:block/flat_drives/recycler/dye_lime/base",
+    "1": "raidstormfall:block/flat_drives/recycler/dye_lime/backplate",
+    "2": "raidstormfall:block/flat_drives/recycler/dye_lime/side_cases",
+    "3": "raidstormfall:block/flat_drives/recycler/dye_lime/bridge",
+    "4": "raidstormfall:block/flat_drives/recycler/dye_lime/rollers",
+    "5": "raidstormfall:block/flat_drives/recycler/dye_lime/console",
+    "6": "raidstormfall:block/flat_drives/recycler/dye_lime/button",
+    "7": "raidstormfall:block/flat_drives/recycler/dye_lime/cell_slots",
+    "8": "raidstormfall:block/flat_drives/recycler/dye_lime/copper_contacts",
+    "9": "raidstormfall:block/flat_drives/recycler/dye_lime/drive",
+    "10": "raidstormfall:block/flat_drives/recycler/dye_lime/base_secondary",
+    "11": "raidstormfall:block/flat_drives/recycler/dye_lime/base_end",
+    "12": "raidstormfall:block/flat_drives/recycler/dye_lime/intake",
+    "13": "raidstormfall:block/flat_drives/recycler/dye_lime/bridge_controls",
+    "14": "raidstormfall:block/flat_drives/recycler/dye_lime/button_bezel",
+    "particle": "raidstormfall:block/flat_drives/recycler/dye_lime/base"
+  },
+  "render_type": "minecraft:cutout",
+  "elements": [
+    {
+      "from": [
+        8,
+        8,
+        4
+      ],
+      "to": [
+        19,
+        11,
+        7
+      ],
+      "shade": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "south": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "west": {
+          "uv": [
+            10,
+            1,
+            13,
+            4
+          ],
+          "texture": "#4"
+        },
+        "up": {
+          "uv": [
+            0,
+            10,
+            11,
+            13
+          ],
+          "texture": "#4"
+        },
+        "down": {
+          "uv": [
+            0,
+            3,
+            11,
+            6
+          ],
+          "texture": "#4"
+        }
+      }
+    },
+    {
+      "from": [
+        19,
+        8,
+        4
+      ],
+      "to": [
+        30,
+        11,
+        7
+      ],
+      "shade": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "east": {
+          "uv": [
+            3,
+            1,
+            6,
+            4
+          ],
+          "texture": "#4"
+        },
+        "south": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "up": {
+          "uv": [
+            0,
+            10,
+            11,
+            13
+          ],
+          "texture": "#4"
+        },
+        "down": {
+          "uv": [
+            0,
+            3,
+            11,
+            6
+          ],
+          "texture": "#4"
+        }
+      }
+    }
+  ]
+}

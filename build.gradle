@@ -3,8 +3,8 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.150'
 }
 
-group = 'dev.raidfrontier'
-version = '0.19.0'
+group = 'dev.raidstormfall'
+version = '0.19.1'
 base.archivesName = 'raid-stormfall'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -16,7 +16,7 @@ neoForge {
         server { server(); programArgument '--nogui' }
     }
     mods {
-        raidfrontier { sourceSet sourceSets.main }
+        raidstormfall { sourceSet sourceSets.main }
     }
 }
 

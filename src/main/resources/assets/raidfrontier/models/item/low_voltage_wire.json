@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "raidfrontier:item/low_voltage_wire"
-  }
-}

@@ -1,7 +1,7 @@
 {
   "replace": false,
   "values": [
-    "raidfrontier:ore_scanner",
-    "raidfrontier:laboratory"
+    "raidstormfall:ore_scanner",
+    "raidstormfall:laboratory"
   ]
 }

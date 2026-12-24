@@ -1,0 +1,144 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "0": "raidstormfall:block/flat_drives/recycler/06-slate/base",
+    "1": "raidstormfall:block/flat_drives/recycler/06-slate/backplate",
+    "2": "raidstormfall:block/flat_drives/recycler/06-slate/side_cases",
+    "3": "raidstormfall:block/flat_drives/recycler/06-slate/bridge",
+    "4": "raidstormfall:block/flat_drives/recycler/06-slate/rollers",
+    "5": "raidstormfall:block/flat_drives/recycler/06-slate/console",
+    "6": "raidstormfall:block/flat_drives/recycler/06-slate/button",
+    "7": "raidstormfall:block/flat_drives/recycler/06-slate/cell_slots",
+    "8": "raidstormfall:block/flat_drives/recycler/06-slate/copper_contacts",
+    "9": "raidstormfall:block/flat_drives/recycler/06-slate/drive",
+    "10": "raidstormfall:block/flat_drives/recycler/06-slate/base_secondary",
+    "11": "raidstormfall:block/flat_drives/recycler/06-slate/base_end",
+    "12": "raidstormfall:block/flat_drives/recycler/06-slate/intake",
+    "13": "raidstormfall:block/flat_drives/recycler/06-slate/bridge_controls",
+    "14": "raidstormfall:block/flat_drives/recycler/06-slate/button_bezel",
+    "particle": "raidstormfall:block/flat_drives/recycler/06-slate/base"
+  },
+  "render_type": "minecraft:cutout",
+  "elements": [
+    {
+      "from": [
+        8,
+        8,
+        4
+      ],
+      "to": [
+        19,
+        11,
+        7
+      ],
+      "shade": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "south": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "west": {
+          "uv": [
+            10,
+            1,
+            13,
+            4
+          ],
+          "texture": "#4"
+        },
+        "up": {
+          "uv": [
+            0,
+            10,
+            11,
+            13
+          ],
+          "texture": "#4"
+        },
+        "down": {
+          "uv": [
+            0,
+            3,
+            11,
+            6
+          ],
+          "texture": "#4"
+        }
+      }
+    },
+    {
+      "from": [
+        19,
+        8,
+        4
+      ],
+      "to": [
+        30,
+        11,
+        7
+      ],
+      "shade": true,
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "east": {
+          "uv": [
+            3,
+            1,
+            6,
+            4
+          ],
+          "texture": "#4"
+        },
+        "south": {
+          "uv": [
+            0,
+            1,
+            11,
+            4
+          ],
+          "texture": "#4"
+        },
+        "up": {
+          "uv": [
+            0,
+            10,
+            11,
+            13
+          ],
+          "texture": "#4"
+        },
+        "down": {
+          "uv": [
+            0,
+            3,
+            11,
+            6
+          ],
+          "texture": "#4"
+        }
+      }
+    }
+  ]
+}

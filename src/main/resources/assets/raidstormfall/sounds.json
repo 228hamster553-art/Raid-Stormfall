@@ -1,0 +1,245 @@
+{
+  "signal_rocket.flight": {
+    "sounds": [
+      {
+        "name": "raidstormfall:signal_rocket_flight",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "signal_rocket.ring": {
+    "sounds": [
+      {
+        "name": "raidstormfall:signal_rocket_ring"
+      }
+    ]
+  },
+  "signal_rocket.flyby": {
+    "sounds": [
+      {
+        "name": "raidstormfall:signal_rocket_flyby",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "interface_ready": {
+    "sounds": [
+      {
+        "name": "raidstormfall:interface_ready"
+      }
+    ]
+  },
+  "signal_rocket.launch": {
+    "sounds": [
+      {
+        "name": "raidstormfall:signal_rocket_launch"
+      }
+    ]
+  },
+  "assistant.1": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/1"
+      }
+    ]
+  },
+  "assistant.2": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/2"
+      }
+    ]
+  },
+  "assistant.3": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/3"
+      }
+    ]
+  },
+  "assistant.4": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/4"
+      }
+    ]
+  },
+  "assistant.5": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/5"
+      }
+    ]
+  },
+  "assistant.6": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/6"
+      }
+    ]
+  },
+  "assistant.7": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/7"
+      }
+    ]
+  },
+  "assistant.8": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/8"
+      }
+    ]
+  },
+  "assistant.9": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/9"
+      }
+    ]
+  },
+  "assistant.10": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/10"
+      }
+    ]
+  },
+  "assistant.11": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/11"
+      }
+    ]
+  },
+  "assistant.12": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/12"
+      }
+    ]
+  },
+  "assistant.13": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/13"
+      }
+    ]
+  },
+  "assistant.14": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/14"
+      }
+    ]
+  },
+  "assistant.15": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/15"
+      }
+    ]
+  },
+  "assistant.16": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/16"
+      }
+    ]
+  },
+  "assistant.17": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/17"
+      }
+    ]
+  },
+  "assistant.18": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/18"
+      }
+    ]
+  },
+  "assistant.19": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/19"
+      }
+    ]
+  },
+  "assistant.20": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/20"
+      }
+    ]
+  },
+  "assistant.21": {
+    "sounds": [
+      {
+        "name": "raidstormfall:assistant/21"
+      }
+    ]
+  },
+  "vbot.cd_insert": {
+    "sounds": [
+      {
+        "name": "raidstormfall:vbot/cd_insert",
+        "attenuation_distance": 3
+      }
+    ]
+  },
+  "vbot.cd_eject": {
+    "sounds": [
+      {
+        "name": "raidstormfall:vbot/cd_eject",
+        "attenuation_distance": 3
+      }
+    ]
+  },
+  "vbot.click": {
+    "sounds": [
+      {
+        "name": "raidstormfall:vbot/click_1",
+        "attenuation_distance": 3
+      },
+      {
+        "name": "raidstormfall:vbot/click_2",
+        "attenuation_distance": 3
+      },
+      {
+        "name": "raidstormfall:vbot/click_3",
+        "attenuation_distance": 3
+      }
+    ]
+  },
+  "vbot.boot": {
+    "sounds": [
+      {
+        "name": "raidstormfall:vbot/boot_00-10",
+        "attenuation_distance": 3,
+        "stream": true
+      }
+    ]
+  },
+  "vbot.fan": {
+    "sounds": [
+      {
+        "name": "raidstormfall:vbot/fan_10-58",
+        "attenuation_distance": 3,
+        "stream": true
+      }
+    ]
+  },
+  "toxic_cough": {
+    "subtitle": "subtitles.raidstormfall.toxic_cough",
+    "sounds": [
+      {
+        "name": "raidstormfall:toxic_cough",
+        "attenuation_distance": 24
+      }
+    ]
+  }
+}

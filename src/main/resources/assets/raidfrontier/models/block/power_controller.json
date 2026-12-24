@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:block/orientable",
-  "textures": {
-    "side": "raidfrontier:block/power_controller_side",
-    "front": "raidfrontier:block/power_controller_front",
-    "top": "raidfrontier:block/power_controller_side"
-  }
-}

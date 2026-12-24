@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:block/orientable",
-  "textures": {
-    "side": "raidfrontier:block/interface_configurator_side",
-    "front": "raidfrontier:block/interface_configurator_front",
-    "top": "raidfrontier:block/interface_configurator_side"
-  }
-}

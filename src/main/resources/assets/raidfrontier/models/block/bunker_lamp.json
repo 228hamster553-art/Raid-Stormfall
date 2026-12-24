@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:block/orientable",
-  "textures": {
-    "side": "raidfrontier:block/bunker_lamp_side",
-    "front": "raidfrontier:block/bunker_lamp_front",
-    "top": "raidfrontier:block/bunker_lamp_side"
-  }
-}

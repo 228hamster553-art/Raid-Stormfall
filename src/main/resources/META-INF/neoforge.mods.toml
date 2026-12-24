@@ -3,19 +3,19 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 
 [[mods]]
-modId="raidfrontier"
-version="0.19.0"
+modId="raidstormfall"
+version="0.19.1"
 displayName="Raid:Stormfall"
 description='''Raids, extraction elevators and personal bunkers.'''
 
-[[dependencies.raidfrontier]]
+[[dependencies.raidstormfall]]
 modId="minecraft"
 type="required"
 versionRange="[1.21.1]"
 ordering="NONE"
 side="BOTH"
 
-[[dependencies.raidfrontier]]
+[[dependencies.raidstormfall]]
 modId="neoforge"
 type="required"
 versionRange="[21.1.268,21.2)"
@@ -24,4 +24,4 @@ side="BOTH"
 
 
 [[mixins]]
-config="raidfrontier.worldevent.mixins.json"
+config="raidstormfall.worldevent.mixins.json"

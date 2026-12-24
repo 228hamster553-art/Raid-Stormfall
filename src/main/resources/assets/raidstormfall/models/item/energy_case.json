@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "raidstormfall:item/energy_case"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "raidstormfall:opened": 1.0
+      },
+      "model": "raidstormfall:item/energy_case_open"
+    }
+  ]
+}

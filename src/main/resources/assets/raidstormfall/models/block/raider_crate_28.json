@@ -1,0 +1,1 @@
+{"parent": "minecraft:block/cube", "textures": {"down": "minecraft:block/barrel_bottom", "up": "minecraft:block/barrel_top", "north": "raidstormfall:block/elevator", "east": "minecraft:block/polished_deepslate", "south": "minecraft:block/polished_deepslate", "west": "minecraft:block/polished_deepslate", "particle": "minecraft:block/polished_deepslate"}}

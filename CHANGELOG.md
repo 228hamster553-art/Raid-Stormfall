@@ -1,3 +1,29 @@
+# Raid:Stormfall 0.19.1
+
+## English
+
+Changes since 0.19.0. This release combines the intervening local test builds.
+
+- **Bunker power:** Added cable clamps with four independent lanes and support for floors, walls and ceilings. Added a dyeable auxiliary display with an energy bar, charge percentage and module count. The calibration module now has its own VBOT-style screen, a two-axis grid and on-screen controls. Successful calibration applies a single ×2 bonus to the supported device.
+- **Models and inventory:** Updated the approved models and finishes for VBOT, VEOT, the recycler, auxiliary display, calibration module, cable clamps, energy storage, energy cells and ten crate types. Supported finishes are selected with Minecraft dyes. Redyeing preserves module state and disk contents. Energy cells are centered in hand again and protrude slightly when seated. The creative inventory separates disks and equipment by category.
+- **Terminals:** Escape exits the terminal and preserves the open windows and selected disk. VBOT remembers scanned disks until they are removed, including after rejoining. Open windows and their data remain visible on in-world monitors without entering the terminal. Password-protected windows stay private. The admin desktop supports draggable icons and multiple windows.
+- **Floppies:** Data CDs now use 16 dyeable floppy models with a drawable label. The label stays visible in hand and survives recoloring, placement and transfer. Floppies can be placed and stacked on supported horizontal surfaces. VBOT accepts one disk at a time. Shift + right-click the drive to eject and immediately swap disks. Existing terminals with multiple disks can eject them one by one.
+- **Lockers:** Wired lockers preserve one selected inventory stack for 30 energy when the player dies, provided the door is shut and the locker is empty. The amber slot picker marks the chosen slot in the inventory and hotbar. The door follows the player's gaze while they hold right-click on the handle. Lockers can sit side by side or stack within a block.
+- **Audio and fixes:** Fixed VBOT sounds that Minecraft could not decode. Boot, fan, keyboard and drive audio play at close range and fade by three blocks. The steady fan is slightly quieter than in the previous test build. Fixed the energy storage lever crash and creative inventory highlighting. Removed outdated prompts for disk ejection.
+- **Mod ID and credits:** The namespace is now `raidstormfall`. Credits are labeled **VSC (VANT Supply Credits)**. Worlds from the old `raidfrontier` namespace need migration before opening with this build.
+
+## Русский
+
+Изменения с 0.19.0. В релиз вошли промежуточные локальные сборки.
+
+- **Энергосеть бункера.** Добавлены укладчики с четырьмя независимыми дорожками для пола, стен и потолка. Вспомогательный экран показывает полоску энергии, процент заряда и количество модулей. У модуля калибровки свой экран в стиле VBOT, координатная сетка и кнопки управления. Успешная калибровка один раз даёт устройству бонус ×2.
+- **Модели и инвентарь.** Обновлены согласованные модели и расцветки VBOT, VEOT, переработчика, вспомогательного экрана, модуля калибровки, укладчика, энергохранилища, энергоячеек и десяти типов ящиков. Расцветки выбираются ванильными красителями. Перекраска сохраняет состояние устройств и данные дискет. Ячейка снова правильно сидит в руке и слегка выступает из гнезда. Дискеты и оборудование разнесены по разделам креатива.
+- **Терминалы.** Escape сразу выводит из терминала и сохраняет открытые окна и выбранную дискету. VBOT помнит найденные дискеты до их извлечения, в том числе после перезахода. Окна и данные видны на мониторе в мире без входа. Приложения под паролем остаются скрытыми. В админском меню можно перетаскивать иконки и открывать несколько окон.
+- **Дискеты.** Накопители теперь выглядят как дискеты 16 цветов с наклейкой для рисования. Наклейка видна в руке, рисунок сохраняется при перекраске, размещении и передаче. Дискеты можно складывать стопкой на горизонтальных поверхностях. VBOT принимает по одной дискете. Shift + ПКМ по дисководу вынимает её, после чего сразу можно вставить другую. Из старых терминалов с несколькими дискетами их можно вынуть по очереди.
+- **Шкафчики.** Подключённый шкафчик сохраняет одну выбранную стопку при смерти за 30 энергии, если дверца закрыта и внутри свободно. Выбранный слот подсвечивается янтарным в инвентаре и на хотбаре. Пока зажата ПКМ на ручке, дверца следует за взглядом. Шкафчики можно ставить вплотную и друг на друга внутри блока.
+- **Звук и исправления.** Исправлены файлы звуков VBOT, которые Minecraft не мог декодировать. Запуск, гул, клавиши и дисковод слышны вблизи и затихают к трём блокам. Постоянный гул немного тише, чем в предыдущей тестовой сборке. Исправлен вылет при использовании рычага энергохранилища и подсветка всей сетки креатива. Убраны устаревшие подсказки об извлечении дискеты.
+- **ID мода и валюта.** Новый ID мода — `raidstormfall`. Валюта называется **VSC (VANT Supply Credits)**. Карты со старым ID `raidfrontier` нужно перенести перед открытием с этой сборкой.
+
 # Raid:Stormfall 0.19.0
 
 ## English

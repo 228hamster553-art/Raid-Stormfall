@@ -1,0 +1,51 @@
+{
+  "parent": "raidstormfall:block/calibration_console_finish_0",
+  "display": {
+    "gui": {
+      "rotation": [
+        23,
+        206,
+        0
+      ],
+      "scale": [
+        0.77,
+        0.77,
+        0.77
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        5,
+        184,
+        0
+      ],
+      "translation": [
+        -1.6,
+        3.8,
+        0
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        5,
+        176,
+        0
+      ],
+      "translation": [
+        -1.6,
+        3.8,
+        0
+      ],
+      "scale": [
+        0.3,
+        0.3,
+        0.3
+      ]
+    }
+  }
+}

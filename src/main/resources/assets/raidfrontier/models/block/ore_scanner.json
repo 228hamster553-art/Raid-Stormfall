@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:block/orientable",
-  "textures": {
-    "side": "raidfrontier:block/ore_scanner_side",
-    "front": "raidfrontier:block/ore_scanner_front",
-    "top": "raidfrontier:block/ore_scanner_side"
-  }
-}

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "north": "raidstormfall:block/machine_finishes/crates/6/7/front",
+    "south": "raidstormfall:block/machine_finishes/crates/6/7/back",
+    "up": "raidstormfall:block/machine_finishes/crates/6/7/top",
+    "down": "raidstormfall:block/machine_finishes/crates/6/7/bottom",
+    "east": "raidstormfall:block/machine_finishes/crates/6/7/side",
+    "west": "raidstormfall:block/machine_finishes/crates/6/7/side",
+    "particle": "raidstormfall:block/machine_finishes/crates/6/7/side"
+  }
+}
